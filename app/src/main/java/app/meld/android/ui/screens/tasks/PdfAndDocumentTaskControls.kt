@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.meld.android.model.MeldToolId
 import app.meld.android.model.SelectedFileInfo
+import app.meld.android.model.formatGroupedInt
 import app.meld.android.ui.MeldAdaptiveLayout
 import app.meld.android.ui.components.AnimatedHandoutDiagram
 import app.meld.android.ui.components.BeforeAfterComparisonCard
@@ -297,7 +299,7 @@ internal fun SplitPdfTaskControls(
     file: SelectedFileInfo? = null
 ) {
     val safeTotal = max(1, totalPages)
-    val largeFont = MeldAdaptiveLayout.isLargeFontScale(LocalDensity.current.fontScale)
+    val fontScale = LocalDensity.current.fontScale
     val pdfFile = if (file != null && file.extension.equals("pdf", ignoreCase = true) && file.file.isFile) {
         file.file
     } else {
@@ -321,45 +323,48 @@ internal fun SplitPdfTaskControls(
             }
         )
 
-        if (largeFont) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                PageStepperCard(
-                    title = stringResource(R.string.from_page_label),
-                    value = startPage,
-                    onMinus = { onUpdateRange(max(1, startPage - 1), endPage) },
-                    onPlus = { onUpdateRange(minOf(endPage, startPage + 1), endPage) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                PageStepperCard(
-                    title = stringResource(R.string.to_page_label),
-                    value = endPage,
-                    onMinus = { onUpdateRange(startPage, max(startPage, endPage - 1)) },
-                    onPlus = { onUpdateRange(startPage, minOf(safeTotal, endPage + 1)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                PageStepperCard(
-                    title = stringResource(R.string.from_page_label),
-                    value = startPage,
-                    onMinus = { onUpdateRange(max(1, startPage - 1), endPage) },
-                    onPlus = { onUpdateRange(minOf(endPage, startPage + 1), endPage) },
-                    modifier = Modifier.weight(1f)
-                )
-                PageStepperCard(
-                    title = stringResource(R.string.to_page_label),
-                    value = endPage,
-                    onMinus = { onUpdateRange(startPage, max(startPage, endPage - 1)) },
-                    onPlus = { onUpdateRange(startPage, minOf(safeTotal, endPage + 1)) },
-                    modifier = Modifier.weight(1f)
-                )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val stackSteppers = MeldAdaptiveLayout.isNarrowOrLargeFont(maxWidth.value, fontScale)
+            if (stackSteppers) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    PageStepperCard(
+                        title = stringResource(R.string.from_page_label),
+                        value = startPage,
+                        onMinus = { onUpdateRange(max(1, startPage - 1), endPage) },
+                        onPlus = { onUpdateRange(minOf(endPage, startPage + 1), endPage) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    PageStepperCard(
+                        title = stringResource(R.string.to_page_label),
+                        value = endPage,
+                        onMinus = { onUpdateRange(startPage, max(startPage, endPage - 1)) },
+                        onPlus = { onUpdateRange(startPage, minOf(safeTotal, endPage + 1)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    PageStepperCard(
+                        title = stringResource(R.string.from_page_label),
+                        value = startPage,
+                        onMinus = { onUpdateRange(max(1, startPage - 1), endPage) },
+                        onPlus = { onUpdateRange(minOf(endPage, startPage + 1), endPage) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    PageStepperCard(
+                        title = stringResource(R.string.to_page_label),
+                        value = endPage,
+                        onMinus = { onUpdateRange(startPage, max(startPage, endPage - 1)) },
+                        onPlus = { onUpdateRange(startPage, minOf(safeTotal, endPage + 1)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -380,7 +385,9 @@ internal fun PageStepperCard(
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -400,9 +407,11 @@ internal fun PageStepperCard(
                     size = 34.dp
                 )
                 Text(
-                    text = "$value",
+                    text = formatGroupedInt(value),
                     style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                    color = colors.textPrimary
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    softWrap = false
                 )
                 TactileCircleIconButton(
                     icon = Icons.Default.Add,
@@ -426,7 +435,7 @@ internal fun StampTaskControls(
 
         MeldOutlinedTextField(
             value = stampText,
-            onValueChange = onUpdateStampText,
+            onValueChange = { onUpdateStampText(it.take(48)) },
             labelText = stringResource(R.string.watermark_input_label),
             modifier = Modifier.fillMaxWidth()
         )

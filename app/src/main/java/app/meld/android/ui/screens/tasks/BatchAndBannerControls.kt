@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,6 +55,8 @@ import androidx.compose.ui.unit.sp
 import app.meld.android.model.ConversionResult
 import app.meld.android.model.MeldToolId
 import app.meld.android.model.SelectedFileInfo
+import app.meld.android.model.bidiIsolate
+import app.meld.android.model.middleEllipsize
 import app.meld.android.ui.components.CollageGridAssembleStage
 import app.meld.android.ui.components.MeldAdaptiveChipRow
 import app.meld.android.ui.components.MergeBookletStage
@@ -79,16 +83,13 @@ internal fun batchSummaryForCollage(count: Int): String = when {
 }
 
 @Composable
-internal fun BatchQueueTaskControls(
+internal fun BatchQueueHeaderCard(
     tool: MeldToolId,
     stagedFiles: List<SelectedFileInfo>,
     recentResults: List<ConversionResult>,
     onPickFiles: () -> Unit,
     onAddSample: () -> Unit,
-    onAddRecent: (ConversionResult) -> Unit,
-    onDuplicateItem: (Int) -> Unit,
-    onMoveItem: (Int, Int) -> Unit,
-    onRemoveItem: (Int) -> Unit
+    onAddRecent: (ConversionResult) -> Unit
 ) {
     val colors = meldColors
     val cardColor = when (tool) {
@@ -152,162 +153,199 @@ internal fun BatchQueueTaskControls(
             .take(2)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TactileCard(
-            backgroundColor = cardColor,
-            cornerRadius = MeldDimens.CardCorner,
-            modifier = Modifier.fillMaxWidth()
+    TactileCard(
+        backgroundColor = cardColor,
+        cornerRadius = MeldDimens.CardCorner,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                when (tool) {
-                    MeldToolId.PDF_MERGE, MeldToolId.IMG_TO_PDF -> MergeBookletStage()
-                    MeldToolId.COLLAGE -> CollageGridAssembleStage()
-                    else -> ZipPackStage()
-                }
+            when (tool) {
+                MeldToolId.PDF_MERGE, MeldToolId.IMG_TO_PDF -> MergeBookletStage()
+                MeldToolId.COLLAGE -> CollageGridAssembleStage()
+                else -> ZipPackStage()
+            }
 
-                Text(
-                    text = stringResource(headerRes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.inkOnAccent.copy(alpha = 0.85f)
+            Text(
+                text = stringResource(headerRes),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.inkOnAccent.copy(alpha = 0.85f)
+            )
+
+            Text(
+                text = statusLine,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = colors.inkOnAccent
+            )
+
+            MeldAdaptiveChipRow(horizontalSpacing = 8.dp) {
+                TactilePillButton(
+                    text = stringResource(pickLabelRes),
+                    icon = Icons.Default.FolderOpen,
+                    backgroundColor = colors.inkOnAccent,
+                    contentColor = colors.paperFill,
+                    onClick = onPickFiles,
+                    height = 42.dp
                 )
-
-                Text(
-                    text = statusLine,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.inkOnAccent
+                TactileChipPill(
+                    label = stringResource(R.string.batch_add_sample),
+                    selected = false,
+                    onClick = onAddSample
                 )
-
-                MeldAdaptiveChipRow(horizontalSpacing = 8.dp) {
-                    TactilePillButton(
-                        text = stringResource(pickLabelRes),
-                        icon = Icons.Default.FolderOpen,
-                        backgroundColor = colors.inkOnAccent,
-                        contentColor = colors.paperFill,
-                        onClick = onPickFiles,
-                        height = 42.dp
-                    )
+                compatibleRecent.forEach { conv ->
+                    val ext = conv.outputFile.extension.lowercase()
+                    val shortBase = conv.outputFile.nameWithoutExtension.middleEllipsize(14)
+                    val shortName = if (ext.isNotEmpty()) "$shortBase.$ext" else shortBase
                     TactileChipPill(
-                        label = stringResource(R.string.batch_add_sample),
+                        label = stringResource(R.string.batch_add_recent_prefix, shortName.bidiIsolate()),
                         selected = false,
-                        onClick = onAddSample
+                        onClick = { onAddRecent(conv) }
                     )
-                    compatibleRecent.forEach { conv ->
-                        val shortName = conv.outputFile.nameWithoutExtension.take(14)
-                        TactileChipPill(
-                            label = stringResource(R.string.batch_add_recent_prefix, shortName),
-                            selected = false,
-                            onClick = { onAddRecent(conv) }
-                        )
-                    }
                 }
             }
         }
+    }
+}
 
-        stagedFiles.forEachIndexed { index, item ->
-            TactileCard(
-                backgroundColor = colors.surface,
-                cornerRadius = 18.dp,
-                modifier = Modifier.fillMaxWidth()
+internal fun LazyListScope.batchQueueItems(
+    tool: MeldToolId,
+    stagedFiles: List<SelectedFileInfo>,
+    onDuplicateItem: (Int) -> Unit,
+    onMoveItem: (Int, Int) -> Unit,
+    onRemoveItem: (Int) -> Unit
+) {
+    itemsIndexed(
+        items = stagedFiles,
+        key = { index, item -> "$index:${item.file.absolutePath}" }
+    ) { index, item ->
+        BatchQueueItemRow(
+            index = index,
+            item = item,
+            totalCount = stagedFiles.size,
+            maxBatchCount = tool.maxBatchCount,
+            onDuplicate = { onDuplicateItem(index) },
+            onMoveUp = { onMoveItem(index, -1) },
+            onMoveDown = { onMoveItem(index, 1) },
+            onRemove = { onRemoveItem(index) }
+        )
+    }
+}
+
+@Composable
+internal fun BatchQueueItemRow(
+    index: Int,
+    item: SelectedFileInfo,
+    totalCount: Int,
+    maxBatchCount: Int,
+    onDuplicate: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val colors = meldColors
+    TactileCard(
+        backgroundColor = colors.surface,
+        cornerRadius = 18.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Surface(
+                    modifier = Modifier.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp),
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.chipSelectedBg,
+                    border = BorderStroke(1.5.dp, colors.border)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Box(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Surface(
-                            modifier = Modifier.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp),
-                            shape = RoundedCornerShape(999.dp),
-                            color = colors.chipSelectedBg,
-                            border = BorderStroke(1.5.dp, colors.border)
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "${index + 1}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = colors.chipSelectedContent
-                                )
-                            }
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.cleanTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = item.localizedMetaLine(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = colors.warmSurface,
-                            border = BorderStroke(1.5.dp, colors.border)
-                        ) {
-                            Text(
-                                text = item.extension.uppercase().ifBlank { stringResource(R.string.stage_badge_file) },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textPrimary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TactileCircleIconButton(
-                            icon = Icons.Default.ContentCopy,
-                            contentDescription = stringResource(R.string.cd_duplicate_item),
-                            onClick = { onDuplicateItem(index) },
-                            enabled = stagedFiles.size < tool.maxBatchCount,
-                            size = 34.dp
-                        )
-                        TactileCircleIconButton(
-                            icon = Icons.Default.KeyboardArrowUp,
-                            contentDescription = stringResource(R.string.cd_move_up),
-                            onClick = { onMoveItem(index, -1) },
-                            enabled = index > 0,
-                            size = 34.dp
-                        )
-                        TactileCircleIconButton(
-                            icon = Icons.Default.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.cd_move_down),
-                            onClick = { onMoveItem(index, 1) },
-                            enabled = index < stagedFiles.lastIndex,
-                            size = 34.dp
-                        )
-                        TactileCircleIconButton(
-                            icon = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.cd_remove_item),
-                            onClick = { onRemoveItem(index) },
-                            size = 34.dp
+                        Text(
+                            text = "${index + 1}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colors.chipSelectedContent,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.cleanTitle.middleEllipsize(32).bidiIsolate(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = item.localizedMetaLine(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.warmSurface,
+                    border = BorderStroke(1.5.dp, colors.border)
+                ) {
+                    Text(
+                        text = item.extension.uppercase().ifBlank { stringResource(R.string.stage_badge_file) },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textPrimary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TactileCircleIconButton(
+                    icon = Icons.Default.ContentCopy,
+                    contentDescription = stringResource(R.string.cd_duplicate_item),
+                    onClick = onDuplicate,
+                    enabled = totalCount < maxBatchCount,
+                    size = 34.dp
+                )
+                TactileCircleIconButton(
+                    icon = Icons.Default.KeyboardArrowUp,
+                    contentDescription = stringResource(R.string.cd_move_up),
+                    onClick = onMoveUp,
+                    enabled = index > 0,
+                    size = 34.dp
+                )
+                TactileCircleIconButton(
+                    icon = Icons.Default.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.cd_move_down),
+                    onClick = onMoveDown,
+                    enabled = index < totalCount - 1,
+                    size = 34.dp
+                )
+                TactileCircleIconButton(
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.cd_remove_item),
+                    onClick = onRemove,
+                    size = 34.dp
+                )
             }
         }
     }
