@@ -723,4 +723,113 @@ class MeldEngineUnitTest {
         assertEquals(app.meld.android.model.MeldThemeMode.SYSTEM, app.meld.android.model.MeldThemeMode.fromPref(null))
         assertEquals(app.meld.android.model.MeldThemeMode.SYSTEM, app.meld.android.model.MeldThemeMode.fromPref("unknown_mode"))
     }
+
+    @Test
+    fun selectedFileInfo_cleanTitleAndFormattedMetaLineCoverAllModes() {
+        val singleSlide = SelectedFileInfo(
+            file = File("MELD_Pitch_1Slide.pptx"),
+            displayName = "MELD_Pitch_1Slide.pptx",
+            extension = "pptx",
+            sizeBytes = 2L * 1024L * 1024L,
+            slideCount = 1
+        )
+        assertEquals("Pitch 1Slide", singleSlide.cleanTitle)
+        assertEquals("1 slide · 2.00 MB", singleSlide.formattedMetaLine)
+
+        val multiPage = SelectedFileInfo(
+            file = File("MELD_Lecture_Deck_4Pages.pdf"),
+            displayName = "MELD_Lecture_Deck_4Pages.pdf",
+            extension = "pdf",
+            sizeBytes = 1536L,
+            pageCount = 4
+        )
+        assertEquals("Lecture Deck", multiPage.cleanTitle)
+        assertEquals("4 pages · 1.5 KB", multiPage.formattedMetaLine)
+
+        val imageFile = SelectedFileInfo(
+            file = File("MELD_.png"),
+            displayName = "MELD_.png",
+            extension = "png",
+            sizeBytes = 512L
+        )
+        assertEquals("MELD_.png", imageFile.cleanTitle)
+        assertEquals("PNG · 512 B", imageFile.formattedMetaLine)
+    }
+
+    @Test
+    fun homeLayoutConfig_defaultTriplesAndCapacityCapsHoldAcrossExtensions() {
+        assertEquals(
+            Triple(MeldToolId.PPTX_TO_PDF, MeldToolId.PPTX_HANDOUT, MeldToolId.PPTX_SANITIZE),
+            app.meld.android.model.HomeLayoutConfig.defaultQuickTripleForExtension("PPTX")
+        )
+        assertEquals(
+            Triple(MeldToolId.COMPRESS, MeldToolId.REMOVE_BG, MeldToolId.IMG_TO_PDF),
+            app.meld.android.model.HomeLayoutConfig.defaultQuickTripleForExtension("webp")
+        )
+        assertEquals(
+            Triple(MeldToolId.VISUALIZE, MeldToolId.SPEED_2X, MeldToolId.PACK_ZIP),
+            app.meld.android.model.HomeLayoutConfig.defaultQuickTripleForExtension("wav")
+        )
+        assertEquals(
+            Triple(MeldToolId.SHEET_TO_PDF, MeldToolId.SHEET_TO_MD, MeldToolId.TABLE_CONVERT),
+            app.meld.android.model.HomeLayoutConfig.defaultQuickTripleForExtension("csv")
+        )
+
+        val grid = app.meld.android.model.HomeLayoutConfig.defaultGridToolsForExtension("pdf", 4)
+        assertEquals(4, grid.size)
+        assertFalse(grid.contains(MeldToolId.SCAN_QR))
+        assertFalse(grid.contains(MeldToolId.COMPRESS_PDF))
+
+        // Disabled custom flag restores defaults regardless of stale CSV strings
+        val nonCustom = app.meld.android.model.HomeLayoutConfig.fromPreferences(
+            isCustom = false,
+            quickCsv = "PPTX_TO_PDF,REMOVE_BG,PACK_ZIP",
+            gridCsv = "IMG_TO_JPG"
+        )
+        assertFalse(nonCustom.isCustom)
+        assertEquals(app.meld.android.model.HomeLayoutConfig.DEFAULT_QUICK_TOOLS, nonCustom.quickTools)
+
+        // Adding beyond MAX_HOME_GRID_TOOLS is a no-op
+        var fullConfig = app.meld.android.model.HomeLayoutConfig(isCustom = true)
+        MeldToolId.entries.forEach { tool ->
+            fullConfig = fullConfig.addGridTool(tool)
+        }
+        assertEquals(app.meld.android.model.HomeLayoutConfig.MAX_HOME_GRID_TOOLS, fullConfig.gridTools.size)
+        assertTrue(fullConfig.gridTools.none { it in fullConfig.quickTools })
+    }
+
+    @Test
+    fun conversionResult_deserializeSkipsMalformedDuplicatesAndCapsAtMaxRecent() {
+        val dir = Files.createTempDirectory("meld_recents_cap").toFile()
+        try {
+            val results = (1..15).map { idx ->
+                val f = File(dir, "out_$idx.txt").apply { writeText("item $idx") }
+                app.meld.android.model.ConversionResult(
+                    tool = MeldToolId.PDF_TO_TXT,
+                    outputFile = f,
+                    inputSizeBytes = 100L * idx,
+                    outputSizeBytes = f.length(),
+                    summary = "Item $idx",
+                    durationMs = idx.toLong(),
+                    createdAtEpochMs = 1_700_000_000_000L + idx
+                )
+            }
+            val encoded = app.meld.android.model.ConversionResult.serializeList(results)
+            val noisyPayload = listOf(
+                "",
+                "bad|line",
+                "UNKNOWN_TOOL|${results[0].outputFile.absolutePath}|1|1|1|1|YQ",
+                encoded,
+                // Duplicate of item 1 should be deduplicated if within cap
+                encoded.lineSequence().first()
+            ).joinToString("\n")
+
+            val decoded = app.meld.android.model.ConversionResult.deserializeList(noisyPayload)
+            assertEquals(app.meld.android.model.ConversionResult.MAX_RECENT_ITEMS, decoded.size)
+            assertEquals("out_1.txt", decoded.first().outputFile.name)
+            assertEquals("out_12.txt", decoded.last().outputFile.name)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
