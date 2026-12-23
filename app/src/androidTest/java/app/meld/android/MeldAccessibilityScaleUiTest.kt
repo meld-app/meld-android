@@ -1,8 +1,14 @@
 package app.meld.android
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -10,31 +16,43 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.meld.android.model.ConversionResult
 import app.meld.android.model.MeldToolId
 import app.meld.android.model.SelectedFileInfo
+import app.meld.android.model.ToolOptions
+import app.meld.android.model.bidiIsolate
+import app.meld.android.model.middleEllipsize
 import app.meld.android.ui.MeldUiState
 import app.meld.android.ui.components.MeldOpeningDriver
 import app.meld.android.ui.screens.MeldAllToolsScreen
+import app.meld.android.ui.screens.MeldRecentHistoryBottomSheet
 import app.meld.android.ui.screens.MeldResultScreen
 import app.meld.android.ui.screens.MeldSettingsScreen
 import app.meld.android.ui.screens.MeldStudioHomeScreen
+import app.meld.android.ui.screens.MeldTaskScreen
 import app.meld.android.ui.theme.MeldTheme
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.text.NumberFormat
 
 @RunWith(AndroidJUnit4::class)
 class MeldAccessibilityScaleUiTest {
@@ -333,5 +351,186 @@ class MeldAccessibilityScaleUiTest {
             .assertIsDisplayed()
         assertNodesDoNotOverlap(saveNode, openNode, "Result Save button vs Open button")
         assertNodesDoNotOverlap(openNode, shareNode, "Result Open button vs Share button")
+    }
+
+    @Test
+    fun resultScreen_atNarrow320dp_middleTruncatesLongFilenameAndStacksActionBarWithoutOverlap() {
+        val longName = "Q3_Board_Review_Financials_Consolidated_2026_FINAL_SIGNED_v12.pdf"
+        val longPdf = File(tempDir, longName).apply {
+            writeText("%PDF-1.4\n% MELD narrow filename fixture\n")
+        }
+        val result = ConversionResult(
+            tool = MeldToolId.PPTX_TO_PDF,
+            outputFile = longPdf,
+            inputSizeBytes = 128_000L,
+            outputSizeBytes = longPdf.length(),
+            summary = "Converted 12 slides cleanly",
+            durationMs = 45L
+        )
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MeldTheme(darkTheme = false) {
+                Box(modifier = Modifier.width(320.dp)) {
+                    MeldResultScreen(
+                        result = result,
+                        bannerMessage = null,
+                        onClose = {},
+                        onContinueTool = {},
+                        onSaveToDownloads = {},
+                        onShare = {}
+                    )
+                }
+            }
+        }
+        repeat(10) { composeRule.mainClock.advanceTimeBy(80L) }
+
+        val expectedTruncated = longName.middleEllipsize(36).bidiIsolate()
+        assertTrue(expectedTruncated.contains("…"))
+        assertTrue(expectedTruncated.contains("v12.pdf"))
+        composeRule.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasText(expectedTruncated))
+        composeRule.onNodeWithText(expectedTruncated).assertIsDisplayed()
+
+        val saveNode = composeRule.onNodeWithText(context.getString(R.string.action_save))
+            .assertIsDisplayed()
+        val openNode = composeRule.onNodeWithText(context.getString(R.string.action_open))
+            .assertIsDisplayed()
+        val shareNode = composeRule.onNodeWithText(context.getString(R.string.action_share))
+            .assertIsDisplayed()
+
+        assertNodesDoNotOverlap(saveNode, openNode, "Narrow 320dp Save vs Open")
+        assertNodesDoNotOverlap(saveNode, shareNode, "Narrow 320dp Save vs Share")
+        assertNodesDoNotOverlap(openNode, shareNode, "Narrow 320dp Open vs Share")
+
+        val saveBounds = saveNode.fetchSemanticsNode().boundsInRoot
+        val openBounds = openNode.fetchSemanticsNode().boundsInRoot
+        val shareBounds = shareNode.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Expected Save ($saveBounds) to stack above Open ($openBounds)",
+            saveBounds.bottom <= openBounds.top + 0.5f
+        )
+        assertTrue(
+            "Expected Save ($saveBounds) to stack above Share ($shareBounds)",
+            saveBounds.bottom <= shareBounds.top + 0.5f
+        )
+        assertTrue(
+            "Expected Open ($openBounds) to sit beside Share ($shareBounds)",
+            openBounds.right <= shareBounds.left + 0.5f
+        )
+    }
+
+    @Test
+    fun recentHistoryBottomSheet_whenEmpty_rendersEmptyTitleAndSubtitle() {
+        composeRule.setContent {
+            MeldTheme(darkTheme = false) {
+                MeldRecentHistoryBottomSheet(
+                    recents = emptyList(),
+                    onDismiss = {},
+                    onOpenResult = {},
+                    onShareFile = {},
+                    onRemoveRecent = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.recent_history_empty_title))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.recent_history_empty_subtitle))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun taskScreen_lockStamp_capsPastedTextAt48Chars() {
+        val baseState = sampleUiState()
+        var latestStampText = ""
+        val over48Input = "CONFIDENTIAL_WATERMARK_EXCEEDING_48_CHARACTERS_CAP_TEST_9999"
+        assertTrue(over48Input.length > 48)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            var stampText by remember { mutableStateOf("") }
+            MeldTheme(darkTheme = false) {
+                MeldTaskScreen(
+                    tool = MeldToolId.LOCK_STAMP,
+                    uiState = baseState.copy(options = ToolOptions(stampText = stampText)),
+                    onBack = {},
+                    onRunTool = {},
+                    onUpdateTargetKb = {},
+                    onUpdateResizePercent = {},
+                    onToggleStudioFrame = {},
+                    onUpdateStampText = { updated ->
+                        stampText = updated
+                        latestStampText = updated
+                    },
+                    onUpdateHandoutMode = {},
+                    onUpdateQrPayload = {},
+                    onUpdatePageRange = { _, _ -> },
+                    onUpdateChromaTolerance = {}
+                )
+            }
+        }
+        repeat(6) { composeRule.mainClock.advanceTimeBy(80L) }
+
+        val inputNode = composeRule.onNode(hasSetTextAction())
+        inputNode.performScrollTo()
+        inputNode.performTextReplacement(over48Input)
+        repeat(4) { composeRule.mainClock.advanceTimeBy(80L) }
+
+        val expectedCapped = over48Input.take(48)
+        assertEquals(48, latestStampText.length)
+        assertEquals(expectedCapped, latestStampText)
+        val renderedText = inputNode.fetchSemanticsNode()
+            .config[SemanticsProperties.EditableText]
+            .text
+        assertEquals(expectedCapped, renderedText)
+    }
+
+    @Test
+    fun taskScreen_splitPdf_formatsGroupedPageCount1284WithoutOverlap() {
+        val largePdfInfo = SelectedFileInfo(
+            file = File(tempDir, "large_1284_pages.pdf"),
+            displayName = "large_1284_pages.pdf",
+            extension = "pdf",
+            sizeBytes = 4_200_000L,
+            pageCount = 1284
+        )
+        val uiState = sampleUiState().copy(
+            selectedFile = largePdfInfo,
+            options = ToolOptions(pageRangeStart = 1, pageRangeEnd = 1284)
+        )
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            MeldTheme(darkTheme = false) {
+                MeldTaskScreen(
+                    tool = MeldToolId.PDF_EXTRACT,
+                    uiState = uiState,
+                    onBack = {},
+                    onRunTool = {},
+                    onUpdateTargetKb = {},
+                    onUpdateResizePercent = {},
+                    onToggleStudioFrame = {},
+                    onUpdateStampText = {},
+                    onUpdateHandoutMode = {},
+                    onUpdateQrPayload = {},
+                    onUpdatePageRange = { _, _ -> },
+                    onUpdateChromaTolerance = {}
+                )
+            }
+        }
+        repeat(6) { composeRule.mainClock.advanceTimeBy(80L) }
+
+        val groupedEnd = NumberFormat.getIntegerInstance().format(1284)
+        composeRule.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasText(groupedEnd))
+        composeRule.onNodeWithText(groupedEnd).assertIsDisplayed()
+
+        val fromLabelNode = composeRule.onNodeWithText(context.getString(R.string.from_page_label))
+            .assertIsDisplayed()
+        val toLabelNode = composeRule.onNodeWithText(context.getString(R.string.to_page_label))
+            .assertIsDisplayed()
+        assertNodesDoNotOverlap(fromLabelNode, toLabelNode, "Split PDF From label vs To label")
     }
 }
