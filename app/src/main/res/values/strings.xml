@@ -14,6 +14,7 @@
     <string name="greeting_evening">Good evening.</string>
     <string name="home_subtitle_prompt">What needs sorting today?</string>
     <string name="working_on_label">WORKING ON</string>
+    <string name="sample_file_chip">SAMPLE</string>
     <string name="default_lecture_deck">Lecture Deck</string>
     <string name="tap_change_file_hint">Tap Change file to pick one</string>
     <string name="change_file">Change file</string>
@@ -139,8 +140,11 @@
     <string name="qr_task_subtitle">Encodes text or URLs offline into an ISO QR card</string>
     <string name="file_info_inline">%1$s · %2$s</string>
     <string name="built_in_sample_ready">Built-in studio sample ready</string>
-    <string name="incompatible_file_notice">Selected .%1$s isn\'t compatible — runs on studio sample or tap to pick another file.</string>
+    <string name="incompatible_file_notice">This tool doesn\'t accept .%1$s files. Choose a compatible file or load a studio sample.</string>
     <string name="change_short">Change</string>
+    <string name="action_choose_file">Choose file</string>
+    <string name="action_use_sample_file">Use sample</string>
+    <string name="tool_requires_sample_tag">Uses sample</string>
     <string name="working_on_it">Working on it…</string>
     <string name="working_progress_pages">Processing page %1$d of %2$d…</string>
     <string name="working_progress_slides">Rendering slide %1$d of %2$d…</string>

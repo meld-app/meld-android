@@ -82,6 +82,31 @@ import java.io.File
 import java.util.Calendar
 import kotlin.math.hypot
 
+@Composable
+internal fun SampleFileBadge(
+    modifier: Modifier = Modifier,
+    borderColor: Color = meldColors.border
+) {
+    val colors = meldColors
+    Surface(
+        shape = CircleShape,
+        color = colors.chipSelectedBg,
+        border = BorderStroke(1.2.dp, borderColor),
+        modifier = modifier
+    ) {
+        Text(
+            text = stringResource(R.string.sample_file_chip),
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = colors.chipSelectedContent,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MeldStudioHomeScreen(
@@ -288,12 +313,24 @@ fun MeldStudioHomeScreen(
                         }
                         Spacer(modifier = Modifier.width(20.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.working_on_label),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.inkOnAccent.copy(alpha = 0.85f)
-                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.working_on_label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.inkOnAccent.copy(alpha = 0.85f),
+                                    modifier = Modifier.align(Alignment.CenterVertically)
+                                )
+                                if (uiState.isSelectedFileSample && file != null) {
+                                    SampleFileBadge(
+                                        borderColor = colors.inkOnAccent,
+                                        modifier = Modifier.align(Alignment.CenterVertically)
+                                    )
+                                }
+                            }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = file?.cleanTitle ?: stringResource(R.string.default_lecture_deck),

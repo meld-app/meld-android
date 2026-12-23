@@ -14,6 +14,7 @@
     <string name="greeting_evening">Buenas noches.</string>
     <string name="home_subtitle_prompt">¿Qué quieres organizar hoy?</string>
     <string name="working_on_label">ARCHIVO ACTUAL</string>
+    <string name="sample_file_chip">MUESTRA</string>
     <string name="default_lecture_deck">Presentación de clase</string>
     <string name="tap_change_file_hint">Toca Cambiar archivo para elegir uno</string>
     <string name="change_file">Cambiar archivo</string>
@@ -141,8 +142,11 @@
     <string name="qr_task_subtitle">Codifica texto o URLs sin conexión en una tarjeta QR ISO</string>
     <string name="file_info_inline">%1$s · %2$s</string>
     <string name="built_in_sample_ready">Muestra integrada lista</string>
-    <string name="incompatible_file_notice">.%1$s no es compatible — se usará la muestra o toca para cambiar archivo.</string>
+    <string name="incompatible_file_notice">Esta herramienta no acepta archivos .%1$s. Elige un archivo compatible o usa una muestra.</string>
     <string name="change_short">Cambiar</string>
+    <string name="action_choose_file">Elegir archivo</string>
+    <string name="action_use_sample_file">Usar muestra</string>
+    <string name="tool_requires_sample_tag">Usa muestra</string>
     <string name="working_on_it">Procesando…</string>
     <string name="working_progress_pages">Procesando página %1$d de %2$d…</string>
     <string name="working_progress_slides">Renderizando diapositiva %1$d de %2$d…</string>

@@ -106,10 +106,13 @@ fun MeldAllToolsScreen(
             (uiState.selectedMode == MeldMode.ALL || tool.mode == uiState.selectedMode) &&
                 (uiState.selectedCategory == MeldCategory.ALL || tool.category == uiState.selectedCategory) &&
                 (!uiState.filterCompatibleOnly || activeExt == null || tool.acceptsExtension(activeExt)) &&
-                (q.isEmpty() ||
-                    context.getString(tool.titleRes).lowercase().contains(q) ||
-                    context.getString(tool.subtitleRes).lowercase().contains(q) ||
-                    context.getString(tool.badgeRes).lowercase().contains(q))
+                matchesSearchQuery(
+                    tool = tool,
+                    normalizedQuery = q,
+                    title = context.getString(tool.titleRes),
+                    subtitle = context.getString(tool.subtitleRes),
+                    badge = context.getString(tool.badgeRes)
+                )
         }
     }
 
@@ -128,20 +131,29 @@ fun MeldAllToolsScreen(
     ) {
         item {
             val titleBlock: @Composable (Modifier) -> Unit = { mod ->
-                Column(modifier = mod) {
+                Column(modifier = mod, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = stringResource(R.string.all_tools_heading),
                         style = MaterialTheme.typography.displayMedium,
                         color = colors.textPrimary
                     )
-                    Text(
-                        text = stringResource(
-                            R.string.working_on_inline,
-                            uiState.selectedFile?.cleanTitle ?: stringResource(R.string.sample_file_fallback)
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.working_on_inline,
+                                uiState.selectedFile?.cleanTitle ?: stringResource(R.string.sample_file_fallback)
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                        if (uiState.isSelectedFileSample && uiState.selectedFile != null) {
+                            SampleFileBadge(modifier = Modifier.align(Alignment.CenterVertically))
+                        }
+                    }
                 }
             }
             val changeFilePill: @Composable () -> Unit = {
@@ -391,6 +403,27 @@ fun MeldAllToolsScreen(
                                                     maxLines = if (largeFont) Int.MAX_VALUE else 2,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
+                                                if (activeExt != null && !tool.acceptsExtension(activeExt) && !uiState.filterCompatibleOnly) {
+                                                    Spacer(modifier = Modifier.weight(1f, fill = false))
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = innerChipBg,
+                                                        border = BorderStroke(
+                                                            1.dp,
+                                                            if (isNeutral) colors.border.copy(alpha = 0.45f) else colors.inkOnAccent.copy(alpha = 0.45f)
+                                                        )
+                                                    ) {
+                                                        Text(
+                                                            text = stringResource(R.string.tool_requires_sample_tag),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontSize = 11.sp,
+                                                            color = colors.textSecondary,
+                                                            maxLines = if (largeFont) 2 else 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -404,6 +437,61 @@ fun MeldAllToolsScreen(
                 }
             }
         }
+    }
+}
+
+private fun matchesSearchQuery(
+    tool: MeldToolId,
+    normalizedQuery: String,
+    title: String,
+    subtitle: String,
+    badge: String
+): Boolean {
+    if (normalizedQuery.isEmpty()) return true
+    val cleanQuery = normalizedQuery.trimStart('.')
+    if (title.lowercase().contains(normalizedQuery) ||
+        subtitle.lowercase().contains(normalizedQuery) ||
+        badge.lowercase().contains(normalizedQuery)
+    ) {
+        return true
+    }
+    if (cleanQuery.isNotEmpty() &&
+        (tool.outputExtension.lowercase().contains(cleanQuery) ||
+            tool.supportedExtensions.any { it.lowercase().contains(cleanQuery) })
+    ) {
+        return true
+    }
+    val aliases = when (cleanQuery) {
+        "markdown", "md" -> setOf("md")
+        "word", "doc" -> setOf("docx")
+        "ppt", "slides", "slide", "deck", "powerpoint", "presentation" -> setOf("pptx")
+        "spreadsheet", "sheet", "table", "excel" -> setOf("csv", "tsv")
+        "archive", "bundle", "unzip" -> setOf("zip")
+        "image", "photo", "picture", "pic" -> setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff")
+        "audio", "sound", "music", "voice", "recording" -> setOf("wav", "mp3", "m4a", "aac", "ogg")
+        else -> emptySet()
+    }
+    if (aliases.isNotEmpty() &&
+        (tool.outputExtension.lowercase() in aliases ||
+            tool.supportedExtensions.any { it.lowercase() in aliases })
+    ) {
+        return true
+    }
+    return when (cleanQuery) {
+        "compress", "shrink", "kb" -> tool == MeldToolId.COMPRESS || tool == MeldToolId.COMPRESS_PDF
+        "split", "extract", "pages" -> tool == MeldToolId.PDF_EXTRACT
+        "merge", "combine", "join" ->
+            tool == MeldToolId.PDF_MERGE || tool == MeldToolId.COLLAGE || tool == MeldToolId.IMG_TO_PDF || tool == MeldToolId.PACK_ZIP
+        "watermark", "stamp", "lock" -> tool == MeldToolId.LOCK_STAMP
+        "redact", "censor", "blackout" -> tool == MeldToolId.REDACT
+        "sanitize", "exif", "metadata", "privacy" ->
+            tool == MeldToolId.STRIP_EXIF || tool == MeldToolId.STRIP_PDF_META || tool == MeldToolId.PPTX_SANITIZE
+        "bg", "background", "transparent", "cutout" -> tool == MeldToolId.REMOVE_BG
+        "resize", "scale", "frame" -> tool == MeldToolId.RESIZE_IMAGE
+        "qr", "barcode" -> tool == MeldToolId.SCAN_QR
+        "waveform", "2x", "speed" -> tool == MeldToolId.VISUALIZE || tool == MeldToolId.SPEED_2X
+        "handout", "notes" -> tool == MeldToolId.HANDOUT || tool == MeldToolId.PPTX_HANDOUT
+        else -> false
     }
 }
 

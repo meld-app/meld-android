@@ -4,14 +4,19 @@ import androidx.compose.ui.res.stringResource
 import app.meld.android.R
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -39,8 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.meld.android.model.ConversionResult
@@ -73,6 +79,7 @@ import app.meld.android.ui.screens.tasks.GenericConversionTaskCard
 import app.meld.android.ui.screens.tasks.InfoStatusBanner
 import app.meld.android.ui.screens.tasks.ErrorShakeBanner
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MeldTaskScreen(
     tool: MeldToolId,
@@ -98,7 +105,8 @@ fun MeldTaskScreen(
     onUpdatePdfImageScope: (Boolean, Int) -> Unit = { _, _ -> },
     onUpdatePptxImageScope: (Boolean, Int) -> Unit = { _, _ -> },
     onUpdateChromaTolerance: (Int) -> Unit,
-    onUpdateRedactionZones: (List<RedactionRect>) -> Unit = {}
+    onUpdateRedactionZones: (List<RedactionRect>) -> Unit = {},
+    onUseSampleForTool: () -> Unit = {}
 ) {
     val colors = meldColors
     val file = uiState.selectedFile
@@ -121,6 +129,11 @@ fun MeldTaskScreen(
             }
         }
         tool == MeldToolId.COLLAGE -> batchSummaryForCollage(batchFiles.size)
+        tool == MeldToolId.IMG_TO_PDF -> when {
+            batchFiles.isEmpty() -> stringResource(R.string.batch_empty_img_pdf)
+            batchFiles.size == 1 -> stringResource(R.string.batch_summary_img_pdf_single)
+            else -> stringResource(R.string.batch_summary_img_pdf_multi, batchFiles.size)
+        }
         tool == MeldToolId.PACK_ZIP -> {
             if (batchFiles.isEmpty()) stringResource(R.string.batch_empty_zip)
             else {
@@ -163,11 +176,20 @@ fun MeldTaskScreen(
                             color = colors.textPrimary
                         )
                     }
-                    Text(
-                        text = fileSubtitle,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
-                        color = colors.textSecondary
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = fileSubtitle,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                            color = colors.textSecondary,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                        if (uiState.isSelectedFileSample && file != null) {
+                            SampleFileBadge(modifier = Modifier.align(Alignment.CenterVertically))
+                        }
+                    }
                 }
             }
 
@@ -315,15 +337,13 @@ fun MeldTaskScreen(
                     TactileCard(
                         backgroundColor = colors.warmSurface,
                         cornerRadius = MeldDimens.SubCardCorner,
-                        onClick = if (uiState.isProcessing) null else onOpenChangeFile,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
                                 text = stringResource(
@@ -331,18 +351,27 @@ fun MeldTaskScreen(
                                     file.extension.uppercase()
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textPrimary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = stringResource(R.string.change_short),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    textDecoration = TextDecoration.Underline
-                                ),
-                                fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary
                             )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                NoticeActionPill(
+                                    label = stringResource(R.string.action_choose_file),
+                                    backgroundColor = colors.coral,
+                                    contentColor = colors.inkOnAccent,
+                                    enabled = !uiState.isProcessing,
+                                    onClick = onOpenChangeFile
+                                )
+                                NoticeActionPill(
+                                    label = stringResource(R.string.action_use_sample_file),
+                                    backgroundColor = colors.surface,
+                                    contentColor = colors.textPrimary,
+                                    enabled = !uiState.isProcessing,
+                                    onClick = onUseSampleForTool
+                                )
+                            }
                         }
                     }
                 }
@@ -415,6 +444,8 @@ fun MeldTaskScreen(
             else -> stringResource(tool.ctaLabelRes)
         }
         val ctaEnabled = !uiState.isProcessing &&
+            !usesSampleFallback &&
+            (!tool.supportsBatchQueue || batchFiles.isNotEmpty()) &&
             (tool != MeldToolId.REDACT || options.redactionZones.isNotEmpty()) &&
             (tool != MeldToolId.PDF_MERGE || batchFiles.size >= 2)
 
@@ -520,6 +551,44 @@ fun MeldTaskScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun NoticeActionPill(
+    label: String,
+    backgroundColor: Color,
+    contentColor: Color,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = meldColors
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(CircleShape)
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = backgroundColor,
+            border = BorderStroke(1.5.dp, colors.border)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+            )
         }
     }
 }
