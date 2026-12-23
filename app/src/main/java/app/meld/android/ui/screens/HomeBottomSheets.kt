@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -68,6 +69,8 @@ import app.meld.android.model.ConversionResult
 import app.meld.android.model.HomeLayoutConfig
 import app.meld.android.model.MeldToolId
 import app.meld.android.model.SelectedFileInfo
+import app.meld.android.model.bidiIsolate
+import app.meld.android.model.middleEllipsize
 import app.meld.android.ui.MeldAdaptiveLayout
 import app.meld.android.ui.MeldUiState
 import app.meld.android.ui.SamplePreset
@@ -590,7 +593,9 @@ private fun HomeLayoutSlotEditorCard(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.align(Alignment.CenterVertically)
+                modifier = Modifier
+                    .align(Alignment.CenterVertically)
+                    .widthIn(max = 220.dp)
             ) {
                 Surface(
                     modifier = Modifier.size(34.dp),
@@ -607,18 +612,22 @@ private fun HomeLayoutSlotEditorCard(
                         )
                     }
                 }
-                Column {
+                Column(modifier = Modifier.weight(1f, fill = false)) {
                     if (slotLabel != null) {
                         Text(
                             text = slotLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelectingSwap) colors.inkOnAccent.copy(alpha = 0.85f) else colors.textSecondary
+                            color = if (isSelectingSwap) colors.inkOnAccent.copy(alpha = 0.85f) else colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
                         text = stringResource(tool.titleRes),
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (isSelectingSwap) colors.inkOnAccent else colors.textPrimary
+                        color = if (isSelectingSwap) colors.inkOnAccent else colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -740,56 +749,84 @@ fun MeldRecentHistoryBottomSheet(
                 }
             }
 
-            items(recents, key = { it.outputFile.absolutePath }) { recent ->
-                TactileCard(
-                    backgroundColor = colors.surface,
-                    cornerRadius = 20.dp,
-                    onClick = { onOpenResult(recent) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+            if (recents.isEmpty()) {
+                item {
+                    TactileCard(
+                        backgroundColor = colors.surface,
+                        cornerRadius = 20.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageVector = iconForTool(recent.tool),
-                            contentDescription = null,
-                            tint = colors.textPrimary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Text(
-                                text = recent.outputFile.name,
+                                text = stringResource(R.string.recent_history_empty_title),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary,
-                                maxLines = if (largeFont) 2 else 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = colors.textPrimary
                             )
                             Text(
-                                text = "${stringResource(recent.tool.titleRes)} • ${SelectedFileInfo.formatByteCount(recent.outputSizeBytes)}",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                                color = colors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = stringResource(R.string.recent_history_empty_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary
                             )
                         }
-                        TactileCircleIconButton(
-                            icon = Icons.Default.IosShare,
-                            contentDescription = stringResource(R.string.cd_share_result),
-                            onClick = { onShareFile(recent.outputFile) },
-                            backgroundColor = colors.warmSurface,
-                            size = 38.dp
-                        )
-                        TactileCircleIconButton(
-                            icon = Icons.Default.DeleteOutline,
-                            contentDescription = stringResource(R.string.cd_remove_recent_result),
-                            onClick = { onRemoveRecent(recent) },
-                            backgroundColor = colors.warmSurface,
-                            size = 38.dp
-                        )
+                    }
+                }
+            } else {
+                items(recents, key = { it.outputFile.absolutePath }) { recent ->
+                    TactileCard(
+                        backgroundColor = colors.surface,
+                        cornerRadius = 20.dp,
+                        onClick = { onOpenResult(recent) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = iconForTool(recent.tool),
+                                contentDescription = null,
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = recent.outputFile.name.middleEllipsize(34).bidiIsolate(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary,
+                                    maxLines = if (largeFont) 2 else 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${stringResource(recent.tool.titleRes)} • ${SelectedFileInfo.formatByteCount(recent.outputSizeBytes)}",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            TactileCircleIconButton(
+                                icon = Icons.Default.IosShare,
+                                contentDescription = stringResource(R.string.cd_share_result),
+                                onClick = { onShareFile(recent.outputFile) },
+                                backgroundColor = colors.warmSurface,
+                                size = 38.dp
+                            )
+                            TactileCircleIconButton(
+                                icon = Icons.Default.DeleteOutline,
+                                contentDescription = stringResource(R.string.cd_remove_recent_result),
+                                onClick = { onRemoveRecent(recent) },
+                                backgroundColor = colors.warmSurface,
+                                size = 38.dp
+                            )
+                        }
                     }
                 }
             }

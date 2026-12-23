@@ -59,6 +59,8 @@ import app.meld.android.R
 import app.meld.android.model.MeldCategory
 import app.meld.android.model.MeldMode
 import app.meld.android.model.MeldToolId
+import app.meld.android.model.bidiIsolate
+import app.meld.android.model.middleEllipsize
 import app.meld.android.ui.MeldAdaptiveLayout
 import app.meld.android.ui.MeldUiState
 import app.meld.android.ui.components.MeldAdaptiveChipRow
@@ -143,7 +145,8 @@ fun MeldAllToolsScreen(
                         Text(
                             text = stringResource(
                                 R.string.working_on_inline,
-                                uiState.selectedFile?.cleanTitle ?: stringResource(R.string.sample_file_fallback)
+                                uiState.selectedFile?.cleanTitle?.middleEllipsize(32)?.bidiIsolate()
+                                    ?: stringResource(R.string.sample_file_fallback)
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
@@ -397,7 +400,7 @@ fun MeldAllToolsScreen(
                                                 )
                                                 Text(
                                                     text = stringResource(tool.subtitleRes),
-                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 18.sp),
                                                     color = cardSubInk,
                                                     maxLines = if (largeFont) Int.MAX_VALUE else 2,
                                                     overflow = TextOverflow.Ellipsis
