@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -216,5 +217,44 @@ class MeldMainActivityUiTest {
         composeRule.onNodeWithText(context.getString(R.string.action_inspect)).performClick()
         repeat(10) { composeRule.mainClock.advanceTimeBy(80L) }
         composeRule.onNodeWithText(context.getString(R.string.inspector_title_text, "TXT")).assertIsDisplayed()
+    }
+
+    @Test
+    fun mainActivity_compatibilityFilterThemeModeAndRecentHistorySheetWork() {
+        val context = composeRule.activity
+        composeRule.waitForIdle()
+
+        // 1. All Tools: compatibility filter pill narrows catalog to .PDF compatible tools
+        composeRule.onNode(navTabMatcher(context, R.string.nav_tools)).performClick()
+        composeRule.waitForIdle()
+        val totalTools = app.meld.android.model.MeldToolId.entries.size
+        val pdfCompatibleCount = app.meld.android.model.MeldToolId.entries.count { it.acceptsExtension("pdf") }
+        composeRule.onNodeWithText(
+            context.getString(R.string.tools_count_summary, totalTools, totalTools)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.compatible_filter_chip, "PDF", pdfCompatibleCount)
+        ).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(
+            context.getString(R.string.tools_count_summary, pdfCompatibleCount, totalTools)
+        ).assertIsDisplayed()
+
+        // 2. Prefs: Theme mode switcher updates selection (Dark -> System)
+        composeRule.onNode(navTabMatcher(context, R.string.nav_prefs)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasText(context.getString(R.string.theme_mode_dark)))
+        composeRule.waitForIdle()
+        val darkChip = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+            .and(hasText(context.getString(R.string.theme_mode_dark)))
+        val systemChip = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+            .and(hasText(context.getString(R.string.theme_mode_system)))
+        composeRule.onNode(darkChip).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(darkChip).assertIsSelected()
+        composeRule.onNode(systemChip).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(systemChip).assertIsSelected()
     }
 }

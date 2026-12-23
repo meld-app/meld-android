@@ -1364,15 +1364,31 @@ internal fun renderPdfPagePreview(
                         val w = max(1, (rawW * scale).toInt())
                         val h = max(1, (rawH * scale).toInt())
                         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                        val canvas = android.graphics.Canvas(bmp)
-                        canvas.drawColor(android.graphics.Color.WHITE)
-                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        bmp
+                        try {
+                            val canvas = android.graphics.Canvas(bmp)
+                            canvas.drawColor(android.graphics.Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            bmp
+                        } catch (t: Throwable) {
+                            bmp.recycle()
+                            throw t
+                        }
                     }
                 } else null
             }
         }
     }.getOrNull()
+}
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+private val pdfThumbnailDispatcher = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(1)
+
+internal suspend fun renderPdfPageThumbAt(
+    pdfFile: File,
+    pageIndex0Based: Int,
+    maxDim: Int = 200
+): Bitmap? = kotlinx.coroutines.withContext(pdfThumbnailDispatcher) {
+    renderPdfPagePreview(pdfFile = pdfFile, maxDim = maxDim, pageIndex0Based = pageIndex0Based)
 }
 
 internal fun renderPdfPageThumbnails(pdfFile: File, maxPages: Int = 6, maxDim: Int = 220): List<Bitmap> {

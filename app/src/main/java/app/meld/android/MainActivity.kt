@@ -10,12 +10,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import app.meld.android.R
+import app.meld.android.model.MeldThemeMode
 import app.meld.android.ui.MeldAppRoot
 import app.meld.android.ui.MeldViewModel
 import app.meld.android.ui.theme.MeldTheme
@@ -41,8 +43,27 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MeldTheme {
-                val uiState by viewModel.uiState.collectAsState()
+            val uiState by viewModel.uiState.collectAsState()
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (uiState.themeMode) {
+                MeldThemeMode.SYSTEM -> systemDark
+                MeldThemeMode.LIGHT -> false
+                MeldThemeMode.DARK -> true
+            }
+
+            LaunchedEffect(darkTheme) {
+                val barStyle = if (darkTheme) {
+                    SystemBarStyle.dark(darkCanvas)
+                } else {
+                    SystemBarStyle.light(lightCanvas, darkCanvas)
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle
+                )
+            }
+
+            MeldTheme(darkTheme = darkTheme) {
 
                 LaunchedEffect(Unit) {
                     viewModel.loadPersistedPreferences(this@MainActivity)
@@ -76,6 +97,10 @@ class MainActivity : ComponentActivity() {
                     onNavigateHome = viewModel::navigateHome,
                     onSetFileSheetVisible = viewModel::setFileSheetVisible,
                     onSetCustomizeHomeSheetVisible = viewModel::setCustomizeHomeSheetVisible,
+                    onSetRecentHistorySheetVisible = viewModel::setRecentHistorySheetVisible,
+                    onRemoveRecentResult = { conv ->
+                        viewModel.removeRecentResult(this@MainActivity, conv)
+                    },
                     onSwapHomeQuickTool = { slot, tool ->
                         viewModel.swapHomeQuickTool(this@MainActivity, slot, tool)
                     },
@@ -127,6 +152,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onSelectMode = viewModel::selectMode,
                     onSelectCategory = viewModel::selectCategory,
+                    onToggleCompatibleOnly = viewModel::toggleCompatibleOnlyFilter,
                     onSearchChange = viewModel::updateSearchQuery,
                     onRunTool = { tool ->
                         viewModel.executeTool(this@MainActivity, tool)
@@ -182,6 +208,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onToggleAutoDownloads = { enabled ->
                         viewModel.toggleAutoDownloads(this@MainActivity, enabled)
+                    },
+                    onUpdateThemeMode = { mode ->
+                        viewModel.updateThemeMode(this@MainActivity, mode)
                     },
                     onClearCache = {
                         viewModel.clearLocalCacheAndHistory(this@MainActivity)
