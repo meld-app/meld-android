@@ -514,6 +514,88 @@ enum class MeldToolId(
         return clean.isNotEmpty() && supportedExtensions.contains(clean)
     }
 
+    fun matchesQuery(
+        normalizedQuery: String,
+        title: String,
+        subtitle: String,
+        badge: String
+    ): Boolean {
+        val q = normalizedQuery.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) return true
+
+        val titleLower = title.lowercase(Locale.ROOT)
+        val subtitleLower = subtitle.lowercase(Locale.ROOT)
+        val badgeLower = badge.lowercase(Locale.ROOT)
+        if (titleLower.contains(q) || subtitleLower.contains(q) || badgeLower.contains(q)) {
+            return true
+        }
+
+        val tokens = q.split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return true
+        return tokens.all { token ->
+            matchesSingleToken(token, titleLower, subtitleLower, badgeLower)
+        }
+    }
+
+    private fun matchesSingleToken(
+        token: String,
+        titleLower: String,
+        subtitleLower: String,
+        badgeLower: String
+    ): Boolean {
+        if (titleLower.contains(token) || subtitleLower.contains(token) || badgeLower.contains(token)) {
+            return true
+        }
+        val cleanExt = token.trimStart('.')
+        if (cleanExt.isEmpty()) return false
+        if (outputExtension.lowercase(Locale.ROOT).contains(cleanExt)) return true
+        if (supportedExtensions.any { it.lowercase(Locale.ROOT).contains(cleanExt) }) return true
+        return searchKeywords().any { it.contains(cleanExt) }
+    }
+
+    private fun searchKeywords(): Set<String> = when (this) {
+        IMG_TO_JPG -> setOf("jpg", "jpeg", "image", "photo")
+        IMG_TO_PNG -> setOf("png", "image", "photo")
+        IMG_TO_WEBP -> setOf("webp", "image", "photo")
+        IMG_TO_BMP -> setOf("bmp", "bitmap", "image", "photo")
+        IMG_TO_TIFF -> setOf("tiff", "tif", "image", "photo")
+        IMG_TO_PDF -> setOf("pdf", "image", "photo", "merge", "combine")
+        REMOVE_BG -> setOf("bg", "background", "transparent", "alpha", "cutout", "image", "photo")
+        COMPRESS -> setOf("compress", "shrink", "kb", "size", "image", "photo")
+        RESIZE_IMAGE -> setOf("resize", "scale", "shrink", "frame", "border", "image", "photo")
+        COLLAGE -> setOf("collage", "grid", "combine", "merge", "image", "photo")
+        STRIP_EXIF -> setOf("exif", "metadata", "gps", "privacy", "sanitize", "image", "photo")
+        SCAN_QR -> setOf("qr", "barcode", "link", "url", "scan")
+        PDF_TO_PNG -> setOf("pdf", "png", "image", "zip")
+        PDF_TO_JPG -> setOf("pdf", "jpg", "jpeg", "image", "zip")
+        PDF_TO_MD -> setOf("pdf", "md", "markdown")
+        PDF_TO_HTML -> setOf("pdf", "html", "html5", "web")
+        PDF_TO_DOCX -> setOf("pdf", "word", "docx", "doc")
+        PDF_TO_TXT -> setOf("pdf", "txt", "text")
+        COMPRESS_PDF -> setOf("pdf", "compress", "shrink", "kb", "size")
+        HANDOUT -> setOf("pdf", "handout", "slides", "notes")
+        PDF_EXTRACT -> setOf("pdf", "split", "extract", "pages")
+        LOCK_STAMP -> setOf("pdf", "watermark", "stamp", "lock")
+        REDACT -> setOf("pdf", "redact", "sanitize", "privacy", "flatten")
+        PDF_MERGE -> setOf("pdf", "merge", "combine", "join")
+        STRIP_PDF_META -> setOf("pdf", "sanitize", "metadata", "exif", "privacy")
+        VISUALIZE -> setOf("audio", "wav", "waveform", "sound", "png")
+        SPEED_2X -> setOf("audio", "wav", "speed", "2x", "sound")
+        SHEET_TO_PDF -> setOf("csv", "tsv", "table", "spreadsheet", "pdf")
+        SHEET_TO_MD -> setOf("csv", "tsv", "table", "spreadsheet", "md", "markdown")
+        TABLE_CONVERT -> setOf("csv", "tsv", "table", "spreadsheet", "json")
+        PACK_ZIP -> setOf("zip", "archive", "unzip", "compress", "pack", "bundle")
+        PPTX_TO_PDF -> setOf("ppt", "pptx", "slides", "powerpoint", "pdf")
+        PPTX_TO_PNG -> setOf("ppt", "pptx", "slides", "powerpoint", "png", "image", "zip")
+        PPTX_TO_JPG -> setOf("ppt", "pptx", "slides", "powerpoint", "jpg", "jpeg", "image", "zip")
+        PPTX_TO_HTML -> setOf("ppt", "pptx", "slides", "powerpoint", "html", "html5", "web")
+        PPTX_TO_DOCX -> setOf("ppt", "pptx", "slides", "powerpoint", "word", "docx", "doc")
+        PPTX_TO_MD -> setOf("ppt", "pptx", "slides", "powerpoint", "md", "markdown")
+        PPTX_TO_TXT -> setOf("ppt", "pptx", "slides", "powerpoint", "txt", "text")
+        PPTX_HANDOUT -> setOf("ppt", "pptx", "slides", "powerpoint", "handout", "pdf")
+        PPTX_SANITIZE -> setOf("ppt", "pptx", "slides", "powerpoint", "sanitize", "metadata")
+    }
+
     fun followUpTools(actualExtension: String = outputExtension): List<MeldToolId> =
         when (actualExtension.lowercase().trimStart('.')) {
             "pdf" -> listOf(COMPRESS_PDF, PDF_EXTRACT, LOCK_STAMP).filter { it != this }
@@ -522,6 +604,10 @@ enum class MeldToolId(
             "zip" -> emptyList()
             else -> listOf(PACK_ZIP).filter { it != this }
         }
+
+    private companion object {
+        val WHITESPACE_REGEX = Regex("\\s+")
+    }
 }
 
 data class RedactionRect(

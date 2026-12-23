@@ -104,6 +104,7 @@ data class MeldActions(
     val onMoveBatchItem: (Int, Int) -> Unit = { _, _ -> },
     val onRemoveBatchItem: (Int) -> Unit = {},
     val onLoadSample: (SamplePreset) -> Unit = {},
+    val onLoadCompatibleSample: (MeldToolId) -> Unit = {},
 
     // Catalog filters & execution
     val onSelectMode: (MeldMode) -> Unit = {},
