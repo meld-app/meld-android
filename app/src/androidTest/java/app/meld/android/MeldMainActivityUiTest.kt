@@ -175,4 +175,46 @@ class MeldMainActivityUiTest {
         composeRule.waitForIdle()
         composeRule.onNode(switchMatcher).assertIsOff()
     }
+
+    @Test
+    fun mainActivity_resultScreenShowsOpenInspectCopyAndRenameControls() {
+        val context = composeRule.activity
+        composeRule.waitForIdle()
+
+        // Run PDF to Text on the loaded sample PDF to reach MeldResultScreen
+        composeRule.onNode(navTabMatcher(context, R.string.nav_tools)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.search_tools_placeholder))
+            .performTextInput("PDF to Te")
+        composeRule.waitForIdle()
+        // Pause monotonic frame advancing while Task/Result screens show continuous animations
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText(context.getString(R.string.tool_pdf_to_txt_title)).performClick()
+        repeat(12) { composeRule.mainClock.advanceTimeBy(80L) }
+
+        composeRule.onNodeWithText(context.getString(R.string.tool_pdf_to_txt_cta)).performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.mainClock.advanceTimeBy(100L)
+            composeRule.onAllNodesWithText(context.getString(R.string.result_heading))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        repeat(12) { composeRule.mainClock.advanceTimeBy(80L) }
+
+        // Verify Pro Result actions: Inspect, Copy text, Rename, Save, Open, Share
+        composeRule.onNodeWithText(context.getString(R.string.action_inspect)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.action_copy_text)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.cd_rename_file)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.action_save)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.action_open)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.action_share)).assertIsDisplayed()
+
+        // Copy text shows pinned confirmation banner & Inspect opens full text sheet
+        composeRule.onNodeWithText(context.getString(R.string.action_copy_text)).performClick()
+        repeat(8) { composeRule.mainClock.advanceTimeBy(80L) }
+        composeRule.onNodeWithText(context.getString(R.string.vm_copied_output_text)).assertIsDisplayed()
+
+        composeRule.onNodeWithText(context.getString(R.string.action_inspect)).performClick()
+        repeat(10) { composeRule.mainClock.advanceTimeBy(80L) }
+        composeRule.onNodeWithText(context.getString(R.string.inspector_title_text, "TXT")).assertIsDisplayed()
+    }
 }

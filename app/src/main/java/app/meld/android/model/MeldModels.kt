@@ -632,6 +632,15 @@ data class ConversionResult(
 ) {
     companion object {
         private const val MAX_RECENT_ITEMS = 12
+        private val INVALID_FILENAME_CHARS = Regex("[\\\\/:*?\"<>|\\x00-\\x1F]")
+
+        fun sanitizeOutputBaseName(raw: String): String {
+            val cleaned = raw.trim()
+                .replace(INVALID_FILENAME_CHARS, "_")
+                .replace(Regex("\\s+"), "_")
+                .trim('.', ' ', '_')
+            return cleaned.take(80)
+        }
 
         fun serializeList(results: List<ConversionResult>): String {
             return results.take(MAX_RECENT_ITEMS).joinToString("\n") { item ->

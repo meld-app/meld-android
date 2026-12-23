@@ -854,7 +854,8 @@ private fun BeforeAfterBarRow(
 @Composable
 fun ResultShowcaseCard(
     result: ConversionResult,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onInspect: (() -> Unit)? = null
 ) {
     val reduceMotion = rememberReduceMotion()
     val haptic = LocalHapticFeedback.current
@@ -970,6 +971,7 @@ fun ResultShowcaseCard(
         TactileCard(
             backgroundColor = colors.lavender,
             cornerRadius = 26.dp,
+            onClick = onInspect,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(225.dp)
@@ -1258,10 +1260,54 @@ private fun buildRichOutputPreview(context: Context, result: ConversionResult): 
     }.getOrElse { result.summary }
 }
 
-internal fun renderPptxFirstSlidePreview(pptxFile: File, maxDim: Int = 1080): Bitmap? {
+internal fun decodePreviewBitmap(file: File, maxDim: Int = 1080): Bitmap? =
+    decodeBoundedBitmap(file, maxDim)
+
+internal data class ZipInspectEntry(
+    val name: String,
+    val sizeBytes: Long
+)
+
+internal fun readZipInspectEntries(zipFile: File, maxEntries: Int = 200): List<ZipInspectEntry> {
+    if (!zipFile.isFile) return emptyList()
+    return runCatching {
+        ZipFile(zipFile).use { zf ->
+            zf.entries().asSequence()
+                .take(maxEntries)
+                .map { entry -> ZipInspectEntry(entry.name, entry.size.coerceAtLeast(0L)) }
+                .toList()
+        }
+    }.getOrDefault(emptyList())
+}
+
+internal fun readBoundedOutputText(file: File, maxChars: Int = 65536): Pair<String, Boolean> {
+    if (!file.isFile) return "" to false
+    return runCatching {
+        file.bufferedReader().use { reader ->
+            val buf = CharArray(maxChars + 1)
+            var total = 0
+            while (total < maxChars + 1) {
+                val n = reader.read(buf, total, (maxChars + 1) - total)
+                if (n <= 0) break
+                total += n
+            }
+            val truncated = total > maxChars
+            String(buf, 0, min(total, maxChars)) to truncated
+        }
+    }.getOrDefault("" to false)
+}
+
+internal fun renderPptxSlidePreview(
+    pptxFile: File,
+    slideIndex0Based: Int = 0,
+    maxDim: Int = 1080
+): Pair<Bitmap?, Int> {
     return runCatching {
         val presentation = PptxOoxmlParser.parse(pptxFile)
-        val slide = presentation.slides.firstOrNull() ?: return null
+        val total = presentation.slides.size
+        if (total == 0) return@runCatching null to 0
+        val idx = slideIndex0Based.coerceIn(0, total - 1)
+        val slide = presentation.slides[idx]
         val largest = max(1f, max(slide.widthPt, slide.heightPt))
         val scale = if (maxDim > 0) (maxDim.toFloat() / largest).coerceIn(0.5f, 3.0f) else 1f
         val bmpW = max(1, (slide.widthPt * scale).roundToInt())
@@ -1280,20 +1326,37 @@ internal fun renderPptxFirstSlidePreview(pptxFile: File, maxDim: Int = 1080): Bi
                     PptxCanvasRenderer.renderSlide(canvas, zip, slide, resolver)
                 }
             }
-            bmp
+            bmp to total
         } catch (t: Throwable) {
             bmp.recycle()
             throw t
         }
-    }.getOrNull()
+    }.getOrDefault(null to 0)
 }
 
-internal fun renderPdfPagePreview(pdfFile: File, maxDim: Int = 1080): Bitmap? {
+internal fun renderPptxFirstSlidePreview(pptxFile: File, maxDim: Int = 1080): Bitmap? =
+    renderPptxSlidePreview(pptxFile, slideIndex0Based = 0, maxDim = maxDim).first
+
+internal fun countPdfPagesSafe(pdfFile: File): Int {
+    if (!pdfFile.isFile) return 0
+    return runCatching {
+        ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer -> renderer.pageCount }
+        }
+    }.getOrDefault(0)
+}
+
+internal fun renderPdfPagePreview(
+    pdfFile: File,
+    maxDim: Int = 1080,
+    pageIndex0Based: Int = 0
+): Bitmap? {
     return runCatching {
         ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
             PdfRenderer(pfd).use { renderer ->
                 if (renderer.pageCount > 0) {
-                    renderer.openPage(0).use { page ->
+                    val idx = pageIndex0Based.coerceIn(0, renderer.pageCount - 1)
+                    renderer.openPage(idx).use { page ->
                         val rawW = max(1, page.width)
                         val rawH = max(1, page.height)
                         val largest = max(rawW, rawH)

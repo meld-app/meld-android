@@ -37,33 +37,52 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.rememberScrollState
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -116,8 +135,14 @@ import app.meld.android.ui.components.TactileCircleIconButton
 import app.meld.android.ui.components.TactilePillButton
 import app.meld.android.ui.components.TactileRulerSlider
 import app.meld.android.ui.components.ZipPackStage
+import app.meld.android.ui.components.ZipInspectEntry
+import app.meld.android.ui.components.countPdfPagesSafe
+import app.meld.android.ui.components.decodePreviewBitmap
+import app.meld.android.ui.components.readBoundedOutputText
+import app.meld.android.ui.components.readZipInspectEntries
 import app.meld.android.ui.components.renderPdfPagePreview
 import app.meld.android.ui.components.renderPdfPageThumbnails
+import app.meld.android.ui.components.renderPptxSlidePreview
 import app.meld.android.ui.theme.MeldDimens
 import app.meld.android.ui.theme.MeldMotion
 import app.meld.android.ui.theme.meldColors
@@ -1735,19 +1760,48 @@ private fun ErrorShakeBanner(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MeldResultScreen(
     result: ConversionResult,
     bannerMessage: String?,
+    isBannerError: Boolean = false,
     onClose: () -> Unit,
+    onDismissBanner: () -> Unit = {},
     onContinueTool: (MeldToolId) -> Unit,
     onSaveToDownloads: (File) -> Unit,
+    onOpenExternal: (File) -> Unit = {},
+    onRenameResult: (String) -> Unit = {},
+    onShowBanner: (String, Boolean) -> Unit = { _, _ -> },
     onShare: (File) -> Unit
 ) {
     val colors = meldColors
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val largeFont = MeldAdaptiveLayout.isLargeFontScale(LocalDensity.current.fontScale)
+    val ext = result.outputFile.extension.lowercase()
+    val isTextCopyable = ext in setOf("md", "txt", "json", "html")
+    val isInspectable = isTextCopyable ||
+        ext in setOf("zip", "pdf", "pptx", "png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif")
     val followUps = remember(result.tool, result.outputFile) {
-        result.tool.followUpTools(result.outputFile.extension.lowercase())
+        result.tool.followUpTools(ext)
+    }
+
+    var showInspectorSheet by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var renameDraft by remember(result.outputFile.absolutePath) {
+        mutableStateOf(result.outputFile.nameWithoutExtension)
+    }
+
+    val copyTextToClipboard: () -> Unit = {
+        coroutineScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                readBoundedOutputText(result.outputFile, maxChars = 262_144).first
+            }
+            val cm = context.getSystemService(ClipboardManager::class.java)
+            cm?.setPrimaryClip(ClipData.newPlainText(result.outputFile.name, text))
+            onShowBanner(context.getString(R.string.vm_copied_output_text), false)
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -1776,10 +1830,13 @@ fun MeldResultScreen(
                 }
             }
 
-            // Soft Lavender Showcase Card with Overlapping Orange Checkmark Badge
+            // Soft Lavender Showcase Card (tappable to open Full Output Inspector)
             item {
                 ResultShowcaseCard(
                     result = result,
+                    onInspect = if (isInspectable) {
+                        { showInspectorSheet = true }
+                    } else null,
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }
@@ -1800,73 +1857,72 @@ fun MeldResultScreen(
                 }
             }
 
-            // Crisp White Output Filename Strip
+            // Crisp White Output Filename Strip + Inline Rename
             item {
                 TactileCard(
                     backgroundColor = colors.surface,
                     cornerRadius = 18.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (largeFont) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = result.outputFile.name,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary,
-                                maxLines = 3,
+                                maxLines = if (largeFont) 3 else 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = SelectedFileInfo.formatByteCount(result.outputSizeBytes),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                 color = colors.textSecondary
                             )
                         }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = result.outputFile.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = SelectedFileInfo.formatByteCount(result.outputSizeBytes),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textSecondary
-                            )
-                        }
+                        TactileCircleIconButton(
+                            icon = Icons.Default.Edit,
+                            contentDescription = stringResource(R.string.cd_rename_file),
+                            onClick = {
+                                renameDraft = result.outputFile.nameWithoutExtension
+                                showRenameDialog = true
+                            },
+                            backgroundColor = colors.warmSurface,
+                            size = 36.dp
+                        )
                     }
                 }
             }
 
-            if (bannerMessage != null) {
+            // Quick Output Utility Chips: Inspect + 1-Tap Copy Text
+            if (isInspectable || isTextCopyable) {
                 item {
-                    TactileCard(
-                        backgroundColor = colors.mint,
-                        cornerRadius = 16.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = bannerMessage,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.inkOnAccent,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                        )
+                    MeldAdaptiveChipRow(horizontalSpacing = 10.dp) {
+                        if (isInspectable) {
+                            TactilePillButton(
+                                text = stringResource(R.string.action_inspect),
+                                icon = Icons.Default.Visibility,
+                                backgroundColor = colors.butter,
+                                contentColor = colors.inkOnAccent,
+                                onClick = { showInspectorSheet = true },
+                                height = 42.dp
+                            )
+                        }
+                        if (isTextCopyable) {
+                            TactilePillButton(
+                                text = stringResource(R.string.action_copy_text),
+                                icon = Icons.Default.ContentCopy,
+                                backgroundColor = colors.mint,
+                                contentColor = colors.inkOnAccent,
+                                onClick = copyTextToClipboard,
+                                height = 42.dp
+                            )
+                        }
                     }
                 }
             }
@@ -1894,30 +1950,472 @@ fun MeldResultScreen(
             }
         }
 
-        // Fixed Dual Bottom Tactile Buttons: Save (Coral) + Share (White/Surface)
-        Row(
+        // Pinned Confirmation / Error Banner directly above action bar (always visible without scrolling)
+        if (bannerMessage != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.canvas)
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+            ) {
+                if (isBannerError) {
+                    ErrorShakeBanner(
+                        message = bannerMessage,
+                        onDismiss = onDismissBanner
+                    )
+                } else {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.mint,
+                        border = BorderStroke(MeldDimens.StrokeWidth, colors.border)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = bannerMessage,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.inkOnAccent,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TactileCircleIconButton(
+                                icon = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.cd_dismiss),
+                                onClick = onDismissBanner,
+                                backgroundColor = colors.surface,
+                                size = 28.dp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fixed Bottom Tactile Action Bar: Save (Coral) + Open + Share
+        val bottomModifier = Modifier
+            .fillMaxWidth()
+            .background(colors.canvas)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+        if (largeFont) {
+            Column(
+                modifier = bottomModifier,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TactilePillButton(
+                    text = stringResource(R.string.action_save),
+                    icon = Icons.Default.Download,
+                    backgroundColor = colors.coral,
+                    onClick = { onSaveToDownloads(result.outputFile) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TactilePillButton(
+                        text = stringResource(R.string.action_open),
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        backgroundColor = colors.surface,
+                        contentColor = colors.textPrimary,
+                        onClick = { onOpenExternal(result.outputFile) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TactilePillButton(
+                        text = stringResource(R.string.action_share),
+                        icon = Icons.Default.IosShare,
+                        backgroundColor = colors.surface,
+                        contentColor = colors.textPrimary,
+                        onClick = { onShare(result.outputFile) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = bottomModifier,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TactilePillButton(
+                    text = stringResource(R.string.action_save),
+                    icon = Icons.Default.Download,
+                    backgroundColor = colors.coral,
+                    onClick = { onSaveToDownloads(result.outputFile) },
+                    modifier = Modifier.weight(1.15f)
+                )
+                TactilePillButton(
+                    text = stringResource(R.string.action_open),
+                    icon = Icons.AutoMirrored.Filled.OpenInNew,
+                    backgroundColor = colors.surface,
+                    contentColor = colors.textPrimary,
+                    onClick = { onOpenExternal(result.outputFile) },
+                    modifier = Modifier.weight(1f)
+                )
+                TactilePillButton(
+                    text = stringResource(R.string.action_share),
+                    icon = Icons.Default.IosShare,
+                    backgroundColor = colors.surface,
+                    contentColor = colors.textPrimary,
+                    onClick = { onShare(result.outputFile) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+
+    if (showRenameDialog) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            containerColor = colors.canvas,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
+            title = {
+                Text(
+                    text = stringResource(R.string.rename_dialog_title),
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            },
+            text = {
+                MeldOutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    labelText = stringResource(R.string.rename_dialog_label, ext.ifBlank { "file" }),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRenameDialog = false
+                        onRenameResult(renameDraft)
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.rename_dialog_confirm),
+                        fontWeight = FontWeight.Bold,
+                        color = colors.coral
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) {
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        )
+    }
+
+    if (showInspectorSheet) {
+        ResultOutputInspectorSheet(
+            result = result,
+            onDismiss = { showInspectorSheet = false },
+            onCopyText = copyTextToClipboard
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ResultOutputInspectorSheet(
+    result: ConversionResult,
+    onDismiss: () -> Unit,
+    onCopyText: () -> Unit
+) {
+    val colors = meldColors
+    val file = result.outputFile
+    val ext = file.extension.lowercase()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val titleRes = when {
+        ext in setOf("md", "txt", "json", "html") -> R.string.inspector_title_text
+        ext == "zip" -> R.string.inspector_title_zip
+        ext == "pdf" -> R.string.inspector_title_pdf
+        ext == "pptx" -> R.string.inspector_title_pptx
+        else -> R.string.inspector_title_image
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.canvas
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colors.canvas)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            TactilePillButton(
-                text = stringResource(R.string.action_save),
-                icon = Icons.Default.Download,
-                backgroundColor = colors.coral,
-                onClick = { onSaveToDownloads(result.outputFile) },
-                modifier = Modifier.weight(1f)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(titleRes, ext.uppercase()),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                TactileCircleIconButton(
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.cd_close),
+                    onClick = onDismiss,
+                    size = 38.dp
+                )
+            }
 
-            TactilePillButton(
-                text = stringResource(R.string.action_share),
-                icon = Icons.Default.IosShare,
-                backgroundColor = colors.surface,
-                contentColor = colors.textPrimary,
-                onClick = { onShare(result.outputFile) },
-                modifier = Modifier.weight(1f)
-            )
+            when {
+                ext in setOf("md", "txt", "json", "html") -> {
+                    var loadedText by remember(file.absolutePath) { mutableStateOf("") }
+                    var wasTruncated by remember(file.absolutePath) { mutableStateOf(false) }
+                    LaunchedEffect(file.absolutePath, result.outputSizeBytes) {
+                        val (txt, trunc) = withContext(Dispatchers.IO) {
+                            readBoundedOutputText(file, maxChars = 65536)
+                        }
+                        loadedText = txt
+                        wasTruncated = trunc
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TactilePillButton(
+                            text = stringResource(R.string.action_copy_text),
+                            icon = Icons.Default.ContentCopy,
+                            backgroundColor = colors.mint,
+                            contentColor = colors.inkOnAccent,
+                            onClick = onCopyText,
+                            height = 40.dp
+                        )
+                    }
+                    if (wasTruncated) {
+                        Text(
+                            text = stringResource(R.string.inspector_truncated_note),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textSecondary
+                        )
+                    }
+                    TactileCard(
+                        backgroundColor = colors.surface,
+                        cornerRadius = 18.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(340.dp)
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                text = loadedText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textPrimary,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(14.dp)
+                            )
+                        }
+                    }
+                }
+
+                ext == "zip" -> {
+                    var entries by remember(file.absolutePath) {
+                        mutableStateOf<List<ZipInspectEntry>>(emptyList())
+                    }
+                    LaunchedEffect(file.absolutePath, result.outputSizeBytes) {
+                        entries = withContext(Dispatchers.IO) {
+                            readZipInspectEntries(file)
+                        }
+                    }
+                    val totalUncompressed = entries.sumOf { it.sizeBytes }
+                    Text(
+                        text = stringResource(
+                            R.string.inspector_zip_summary,
+                            entries.size,
+                            SelectedFileInfo.formatByteCount(totalUncompressed)
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary
+                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(340.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(entries.size, key = { idx -> "${idx}_${entries[idx].name}" }) { idx ->
+                            val entry = entries[idx]
+                            TactileCard(
+                                backgroundColor = colors.surface,
+                                cornerRadius = 14.dp,
+                                elevationOffset = 1.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = entry.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.textPrimary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).padding(end = 10.dp)
+                                    )
+                                    Text(
+                                        text = SelectedFileInfo.formatByteCount(entry.sizeBytes),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = colors.textSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ext == "pdf" || ext == "pptx" -> {
+                    var currentIndex by remember(file.absolutePath) { mutableIntStateOf(0) }
+                    var totalUnits by remember(file.absolutePath) { mutableIntStateOf(1) }
+                    var pageBmp by remember(file.absolutePath) { mutableStateOf<android.graphics.Bitmap?>(null) }
+
+                    LaunchedEffect(file.absolutePath, currentIndex, result.outputSizeBytes) {
+                        val (bmp, total) = withContext(Dispatchers.IO) {
+                            if (ext == "pdf") {
+                                val count = countPdfPagesSafe(file).coerceAtLeast(1)
+                                renderPdfPagePreview(file, maxDim = 1280, pageIndex0Based = currentIndex) to count
+                            } else {
+                                renderPptxSlidePreview(file, slideIndex0Based = currentIndex, maxDim = 1280)
+                            }
+                        }
+                        totalUnits = total.coerceAtLeast(1)
+                        pageBmp = bmp
+                    }
+
+                    DisposableEffect(pageBmp) {
+                        val bmp = pageBmp
+                        onDispose {
+                            if (bmp != null && !bmp.isRecycled) bmp.recycle()
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TactileCircleIconButton(
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(R.string.cd_prev_page),
+                            enabled = currentIndex > 0,
+                            onClick = { if (currentIndex > 0) currentIndex-- },
+                            size = 42.dp
+                        )
+                        Text(
+                            text = stringResource(
+                                if (ext == "pdf") R.string.inspector_page_counter else R.string.inspector_slide_counter,
+                                currentIndex + 1,
+                                totalUnits
+                            ),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            color = colors.textPrimary
+                        )
+                        TactileCircleIconButton(
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.cd_next_page),
+                            enabled = currentIndex + 1 < totalUnits,
+                            onClick = { if (currentIndex + 1 < totalUnits) currentIndex++ },
+                            size = 42.dp
+                        )
+                    }
+
+                    TactileCard(
+                        backgroundColor = colors.paperFill,
+                        cornerRadius = 18.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val bmp = pageBmp
+                            if (bmp != null && !bmp.isRecycled) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = stringResource(R.string.cd_result_preview),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                CircularProgressIndicator(color = colors.coral)
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    var imgBmp by remember(file.absolutePath) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                    LaunchedEffect(file.absolutePath, result.outputSizeBytes) {
+                        imgBmp = withContext(Dispatchers.IO) {
+                            decodePreviewBitmap(file, maxDim = 1440)
+                        }
+                    }
+                    DisposableEffect(imgBmp) {
+                        val bmp = imgBmp
+                        onDispose {
+                            if (bmp != null && !bmp.isRecycled) bmp.recycle()
+                        }
+                    }
+                    imgBmp?.takeIf { !it.isRecycled }?.let { bmp ->
+                        Text(
+                            text = "${bmp.width}×${bmp.height} px · ${SelectedFileInfo.formatByteCount(result.outputSizeBytes)}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = colors.textSecondary
+                        )
+                    }
+                    TactileCard(
+                        backgroundColor = colors.surface,
+                        cornerRadius = 18.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val bmp = imgBmp
+                            if (bmp != null && !bmp.isRecycled) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = stringResource(R.string.cd_result_preview),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                CircularProgressIndicator(color = colors.coral)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

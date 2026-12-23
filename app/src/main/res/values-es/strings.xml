@@ -216,7 +216,25 @@
     <string name="cd_result_preview">Vista previa del resultado</string>
     <string name="keep_going_label">Seguir editando</string>
     <string name="action_save">Guardar</string>
+    <string name="action_open">Abrir</string>
     <string name="action_share">Compartir</string>
+    <string name="action_inspect">Inspeccionar</string>
+    <string name="action_copy_text">Copiar texto</string>
+    <string name="cd_rename_file">Renombrar archivo</string>
+    <string name="rename_dialog_title">Renombrar archivo de salida</string>
+    <string name="rename_dialog_label">Nombre (mantiene .%1$s)</string>
+    <string name="rename_dialog_confirm">Renombrar</string>
+    <string name="inspector_title_text">Inspector de texto (%1$s)</string>
+    <string name="inspector_title_zip">Contenido del archivo (%1$s)</string>
+    <string name="inspector_title_pdf">Visor de páginas PDF (%1$s)</string>
+    <string name="inspector_title_pptx">Visor de diapositivas (%1$s)</string>
+    <string name="inspector_title_image">Inspector de imagen (%1$s)</string>
+    <string name="inspector_page_counter">Página %1$d de %2$d</string>
+    <string name="inspector_slide_counter">Diapositiva %1$d de %2$d</string>
+    <string name="inspector_zip_summary">%1$d elementos · %2$s sin comprimir</string>
+    <string name="inspector_truncated_note">Mostrando los primeros 64 KB — toca Compartir o Abrir para ver todo.</string>
+    <string name="cd_prev_page">Anterior</string>
+    <string name="cd_next_page">Siguiente</string>
 
     <!-- Vistas previas enriquecidas y etapas de animación -->
     <plurals name="preview_zip_items">
@@ -254,6 +272,11 @@
     <string name="vm_err_running_tool">Ocurrió un error al ejecutar %1$s.</string>
     <string name="vm_saved_to">Guardado en %1$s</string>
     <string name="vm_saved_locally_share">Guardado localmente — toca Compartir para exportar</string>
+    <string name="vm_copied_output_text">Texto copiado al portapapeles</string>
+    <string name="vm_renamed_to">Archivo renombrado a %1$s</string>
+    <string name="vm_err_rename_invalid">Introduce un nombre válido (letras, números, -, _).</string>
+    <string name="vm_err_rename_exists">Ya existe un archivo llamado %1$s.</string>
+    <string name="vm_err_no_viewer">No hay aplicación instalada para abrir archivos .%1$s</string>
     <string name="vm_pptx_pdf_embedded">Exportadas %1$d diapositivas (%2$dx%3$d pt) con %4$d fuente(s) incrustadas; origen intacto</string>
     <string name="vm_pptx_pdf_mapped">Exportadas %1$d diapositivas (%2$dx%3$d pt) · Familias tipográficas asignadas; origen intacto</string>
     <string name="vm_pptx_image_rendered">Diapositiva 1 de %1$d renderizada a %2$s sin alterar la presentación</string>

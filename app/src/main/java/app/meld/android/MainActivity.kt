@@ -136,6 +136,13 @@ class MainActivity : ComponentActivity() {
                     onSaveToDownloads = { file ->
                         viewModel.saveToDownloads(this@MainActivity, file)
                     },
+                    onOpenExternal = { file ->
+                        openOutputExternal(file)
+                    },
+                    onRenameResult = { conv, newBase ->
+                        viewModel.renameResultOutput(this@MainActivity, conv, newBase)
+                    },
+                    onShowBanner = viewModel::showBanner,
                     onShareResult = { outputFile ->
                         shareOutputFile(outputFile)
                     },
@@ -213,6 +220,46 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun mimeTypeForFile(file: File): String = when (file.extension.lowercase()) {
+        "pdf" -> "application/pdf"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "bmp" -> "image/bmp"
+        "tiff", "tif" -> "image/tiff"
+        "json" -> "application/json"
+        "md", "txt" -> "text/plain"
+        "html" -> "text/html"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        "wav" -> "audio/wav"
+        "zip" -> "application/zip"
+        else -> "*/*"
+    }
+
+    private fun openOutputExternal(file: File) {
+        if (!file.exists()) return
+        val launched = runCatching {
+            val uri = FileProvider.getUriForFile(
+                this,
+                "${applicationContext.packageName}.fileprovider",
+                file
+            )
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mimeTypeForFile(file))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(viewIntent, file.name))
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            viewModel.showBanner(
+                getString(R.string.vm_err_no_viewer, file.extension.uppercase()),
+                isError = true
+            )
+        }
+    }
+
     private fun shareOutputFile(file: File) {
         if (!file.exists()) return
         runCatching {
@@ -221,24 +268,8 @@ class MainActivity : ComponentActivity() {
                 "${applicationContext.packageName}.fileprovider",
                 file
             )
-            val mimeType = when (file.extension.lowercase()) {
-                "pdf" -> "application/pdf"
-                "png" -> "image/png"
-                "jpg", "jpeg" -> "image/jpeg"
-                "webp" -> "image/webp"
-                "bmp" -> "image/bmp"
-                "tiff", "tif" -> "image/tiff"
-                "json" -> "application/json"
-                "md", "txt" -> "text/plain"
-                "html" -> "text/html"
-                "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-                "wav" -> "audio/wav"
-                "zip" -> "application/zip"
-                else -> "*/*"
-            }
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = mimeType
+                type = mimeTypeForFile(file)
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
