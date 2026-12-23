@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,10 +44,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import app.meld.android.model.ConversionResult
 import app.meld.android.model.MeldCategory
 import app.meld.android.model.MeldMode
 import app.meld.android.model.MeldThemeMode
 import app.meld.android.model.MeldToolId
+import app.meld.android.model.RedactionRect
 import app.meld.android.ui.components.MeldOpeningDriver
 import app.meld.android.ui.components.MeldOpeningOverlay
 import app.meld.android.ui.screens.MeldAllToolsScreen
@@ -66,59 +69,80 @@ import app.meld.android.ui.theme.meldColors
 import app.meld.android.ui.theme.rememberReduceMotion
 import java.io.File
 
+/**
+ * Immutable holder for all user-triggered callbacks surfaced by [MeldAppRoot].
+ */
+@Immutable
+data class MeldActions(
+    // Navigation & overlays
+    val onSelectTab: (DockTab) -> Unit = {},
+    val onOpenTask: (MeldToolId) -> Unit = {},
+    val onOpenResult: (ConversionResult) -> Unit = {},
+    val onNavigateHome: () -> Unit = {},
+    val onSetFileSheetVisible: (Boolean) -> Unit = {},
+    val onSetCustomizeHomeSheetVisible: (Boolean) -> Unit = {},
+    val onSetRecentHistorySheetVisible: (Boolean) -> Unit = {},
+    val onClearBanner: () -> Unit = {},
+    val onShowBanner: (String, Boolean) -> Unit = { _, _ -> },
+
+    // Home customization & recents
+    val onRemoveRecentResult: (ConversionResult) -> Unit = {},
+    val onSwapHomeQuickTool: (Int, MeldToolId) -> Unit = { _, _ -> },
+    val onMoveHomeQuickTool: (Int, Int) -> Unit = { _, _ -> },
+    val onSwapHomeGridTool: (Int, MeldToolId) -> Unit = { _, _ -> },
+    val onMoveHomeGridTool: (Int, Int) -> Unit = { _, _ -> },
+    val onAddHomeGridTool: (MeldToolId) -> Unit = {},
+    val onRemoveHomeGridTool: (MeldToolId) -> Unit = {},
+    val onResetHomeLayout: () -> Unit = {},
+
+    // Active file & batch queue
+    val onPickExternalFile: () -> Unit = {},
+    val onPickBatchFiles: (MeldToolId) -> Unit = {},
+    val onAddBatchSample: (MeldToolId) -> Unit = {},
+    val onAddBatchRecent: (MeldToolId, ConversionResult) -> Unit = { _, _ -> },
+    val onDuplicateBatchItem: (MeldToolId, Int) -> Unit = { _, _ -> },
+    val onMoveBatchItem: (Int, Int) -> Unit = { _, _ -> },
+    val onRemoveBatchItem: (Int) -> Unit = {},
+    val onLoadSample: (SamplePreset) -> Unit = {},
+
+    // Catalog filters & execution
+    val onSelectMode: (MeldMode) -> Unit = {},
+    val onSelectCategory: (MeldCategory) -> Unit = {},
+    val onToggleCompatibleOnly: (Boolean) -> Unit = {},
+    val onSearchChange: (String) -> Unit = {},
+    val onRunTool: (MeldToolId) -> Unit = {},
+    val onCancelProcessing: () -> Unit = {},
+
+    // Result actions
+    val onContinueTool: (ConversionResult, MeldToolId) -> Unit = { _, _ -> },
+    val onSaveToDownloads: (File) -> Unit = {},
+    val onOpenExternal: (File) -> Unit = {},
+    val onRenameResult: (ConversionResult, String) -> Unit = { _, _ -> },
+    val onShareResult: (File) -> Unit = {},
+
+    // Tool options
+    val onUpdateTargetKb: (Int) -> Unit = {},
+    val onUpdateResizePercent: (Int) -> Unit = {},
+    val onToggleStudioFrame: (Boolean) -> Unit = {},
+    val onUpdateStampText: (String) -> Unit = {},
+    val onUpdateHandoutMode: (Int) -> Unit = {},
+    val onUpdateQrPayload: (String) -> Unit = {},
+    val onUpdatePageRange: (Int, Int) -> Unit = { _, _ -> },
+    val onUpdatePdfImageScope: (Boolean, Int) -> Unit = { _, _ -> },
+    val onUpdatePptxImageScope: (Boolean, Int) -> Unit = { _, _ -> },
+    val onUpdateChromaTolerance: (Int) -> Unit = {},
+    val onUpdateRedactionZones: (List<RedactionRect>) -> Unit = {},
+
+    // Settings
+    val onToggleAutoDownloads: (Boolean) -> Unit = {},
+    val onUpdateThemeMode: (MeldThemeMode) -> Unit = {},
+    val onClearCache: () -> Unit = {}
+)
+
 @Composable
 fun MeldAppRoot(
     uiState: MeldUiState,
-    onSelectTab: (DockTab) -> Unit,
-    onOpenTask: (MeldToolId) -> Unit,
-    onOpenResult: (app.meld.android.model.ConversionResult) -> Unit,
-    onNavigateHome: () -> Unit,
-    onSetFileSheetVisible: (Boolean) -> Unit,
-    onSetCustomizeHomeSheetVisible: (Boolean) -> Unit = {},
-    onSetRecentHistorySheetVisible: (Boolean) -> Unit = {},
-    onRemoveRecentResult: (app.meld.android.model.ConversionResult) -> Unit = {},
-    onSwapHomeQuickTool: (Int, MeldToolId) -> Unit = { _, _ -> },
-    onMoveHomeQuickTool: (Int, Int) -> Unit = { _, _ -> },
-    onSwapHomeGridTool: (Int, MeldToolId) -> Unit = { _, _ -> },
-    onMoveHomeGridTool: (Int, Int) -> Unit = { _, _ -> },
-    onAddHomeGridTool: (MeldToolId) -> Unit = {},
-    onRemoveHomeGridTool: (MeldToolId) -> Unit = {},
-    onResetHomeLayout: () -> Unit = {},
-    onClearBanner: () -> Unit = {},
-    onPickExternalFile: () -> Unit,
-    onPickBatchFiles: (MeldToolId) -> Unit = {},
-    onAddBatchSample: (MeldToolId) -> Unit = {},
-    onAddBatchRecent: (MeldToolId, app.meld.android.model.ConversionResult) -> Unit = { _, _ -> },
-    onDuplicateBatchItem: (MeldToolId, Int) -> Unit = { _, _ -> },
-    onMoveBatchItem: (Int, Int) -> Unit = { _, _ -> },
-    onRemoveBatchItem: (Int) -> Unit = {},
-    onLoadSample: (SamplePreset) -> Unit,
-    onSelectMode: (MeldMode) -> Unit,
-    onSelectCategory: (MeldCategory) -> Unit,
-    onToggleCompatibleOnly: (Boolean) -> Unit = {},
-    onSearchChange: (String) -> Unit,
-    onRunTool: (MeldToolId) -> Unit,
-    onCancelProcessing: () -> Unit = {},
-    onContinueTool: (app.meld.android.model.ConversionResult, MeldToolId) -> Unit,
-    onSaveToDownloads: (File) -> Unit,
-    onOpenExternal: (File) -> Unit = {},
-    onRenameResult: (app.meld.android.model.ConversionResult, String) -> Unit = { _, _ -> },
-    onShowBanner: (String, Boolean) -> Unit = { _, _ -> },
-    onShareResult: (File) -> Unit,
-    onUpdateTargetKb: (Int) -> Unit,
-    onUpdateResizePercent: (Int) -> Unit,
-    onToggleStudioFrame: (Boolean) -> Unit,
-    onUpdateStampText: (String) -> Unit,
-    onUpdateHandoutMode: (Int) -> Unit,
-    onUpdateQrPayload: (String) -> Unit,
-    onUpdatePageRange: (Int, Int) -> Unit,
-    onUpdatePdfImageScope: (Boolean, Int) -> Unit = { _, _ -> },
-    onUpdatePptxImageScope: (Boolean, Int) -> Unit = { _, _ -> },
-    onUpdateChromaTolerance: (Int) -> Unit,
-    onUpdateRedactionZones: (List<app.meld.android.model.RedactionRect>) -> Unit = {},
-    onToggleAutoDownloads: (Boolean) -> Unit,
-    onUpdateThemeMode: (MeldThemeMode) -> Unit = {},
-    onClearCache: () -> Unit = {}
+    actions: MeldActions = MeldActions()
 ) {
     val context = LocalContext.current
     val reduceMotion = rememberReduceMotion()
@@ -151,14 +175,14 @@ fun MeldAppRoot(
     }
 
     val replayOpening: () -> Unit = {
-        onSelectTab(DockTab.STUDIO)
-        onNavigateHome()
+        actions.onSelectTab(DockTab.STUDIO)
+        actions.onNavigateHome()
         replaySeed++
     }
 
     // Handle Android system back button inside Task & Result sub-screens
     BackHandler(enabled = uiState.route != MeldScreenRoute.Home) {
-        onNavigateHome()
+        actions.onNavigateHome()
     }
 
     val colors = meldColors
@@ -230,7 +254,7 @@ fun MeldAppRoot(
                                             MeldNavigationRail(
                                                 activeTab = uiState.activeTab,
                                                 openingDriver = openingDriver,
-                                                onSelectTab = onSelectTab,
+                                                onSelectTab = actions.onSelectTab,
                                                 compactHeight = adaptiveSpec.isCompactHeight
                                             )
                                             Box(
@@ -245,22 +269,8 @@ fun MeldAppRoot(
                                                     openingDriver = openingDriver,
                                                     routeAnimScope = routeAnimScope,
                                                     adaptiveSpec = adaptiveSpec,
-                                                     replayOpening = replayOpening,
-                                                    onSetFileSheetVisible = onSetFileSheetVisible,
-                                                    onSetCustomizeHomeSheetVisible = onSetCustomizeHomeSheetVisible,
-                                                    onSetRecentHistorySheetVisible = onSetRecentHistorySheetVisible,
-                                                    onOpenTask = onOpenTask,
-                                                    onSelectTab = onSelectTab,
-                                                    onOpenResult = onOpenResult,
-                                                    onShareResult = onShareResult,
-                                                    onSelectMode = onSelectMode,
-                                                    onSelectCategory = onSelectCategory,
-                                                    onToggleCompatibleOnly = onToggleCompatibleOnly,
-                                                    onSearchChange = onSearchChange,
-                                                    onToggleAutoDownloads = onToggleAutoDownloads,
-                                                    onUpdateThemeMode = onUpdateThemeMode,
-                                                    onClearCache = onClearCache,
-                                                    onUpdateHandoutMode = onUpdateHandoutMode,
+                                                    replayOpening = replayOpening,
+                                                    actions = actions,
                                                     modifier = Modifier
                                                         .widthIn(max = adaptiveSpec.contentMaxWidth)
                                                         .fillMaxSize()
@@ -276,27 +286,13 @@ fun MeldAppRoot(
                                                 routeAnimScope = routeAnimScope,
                                                 adaptiveSpec = adaptiveSpec,
                                                 replayOpening = replayOpening,
-                                                onSetFileSheetVisible = onSetFileSheetVisible,
-                                                onSetCustomizeHomeSheetVisible = onSetCustomizeHomeSheetVisible,
-                                                onSetRecentHistorySheetVisible = onSetRecentHistorySheetVisible,
-                                                onOpenTask = onOpenTask,
-                                                onSelectTab = onSelectTab,
-                                                onOpenResult = onOpenResult,
-                                                onShareResult = onShareResult,
-                                                onSelectMode = onSelectMode,
-                                                onSelectCategory = onSelectCategory,
-                                                onToggleCompatibleOnly = onToggleCompatibleOnly,
-                                                onSearchChange = onSearchChange,
-                                                onToggleAutoDownloads = onToggleAutoDownloads,
-                                                onUpdateThemeMode = onUpdateThemeMode,
-                                                onClearCache = onClearCache,
-                                                onUpdateHandoutMode = onUpdateHandoutMode,
+                                                actions = actions,
                                                 modifier = Modifier.fillMaxSize()
                                             )
                                             MeldFloatingBottomDock(
                                                 activeTab = uiState.activeTab,
                                                 openingDriver = openingDriver,
-                                                onSelectTab = onSelectTab,
+                                                onSelectTab = actions.onSelectTab,
                                                 modifier = Modifier.align(Alignment.BottomCenter)
                                             )
                                         }
@@ -317,28 +313,28 @@ fun MeldAppRoot(
                                                 MeldTaskScreen(
                                                     tool = route.tool,
                                                     uiState = uiState,
-                                                    onBack = onNavigateHome,
-                                                    onRunTool = { onRunTool(route.tool) },
-                                                    onCancelProcessing = onCancelProcessing,
-                                                    onDismissBanner = onClearBanner,
-                                                    onOpenChangeFile = { onSetFileSheetVisible(true) },
-                                                    onPickBatchFiles = { onPickBatchFiles(route.tool) },
-                                                    onAddBatchSample = { onAddBatchSample(route.tool) },
-                                                    onAddBatchRecent = { conv -> onAddBatchRecent(route.tool, conv) },
-                                                    onDuplicateBatchItem = { idx -> onDuplicateBatchItem(route.tool, idx) },
-                                                    onMoveBatchItem = onMoveBatchItem,
-                                                    onRemoveBatchItem = onRemoveBatchItem,
-                                                    onUpdateTargetKb = onUpdateTargetKb,
-                                                    onUpdateResizePercent = onUpdateResizePercent,
-                                                    onToggleStudioFrame = onToggleStudioFrame,
-                                                    onUpdateStampText = onUpdateStampText,
-                                                    onUpdateHandoutMode = onUpdateHandoutMode,
-                                                    onUpdateQrPayload = onUpdateQrPayload,
-                                                    onUpdatePageRange = onUpdatePageRange,
-                                                    onUpdatePdfImageScope = onUpdatePdfImageScope,
-                                                    onUpdatePptxImageScope = onUpdatePptxImageScope,
-                                                    onUpdateChromaTolerance = onUpdateChromaTolerance,
-                                                    onUpdateRedactionZones = onUpdateRedactionZones
+                                                    onBack = actions.onNavigateHome,
+                                                    onRunTool = { actions.onRunTool(route.tool) },
+                                                    onCancelProcessing = actions.onCancelProcessing,
+                                                    onDismissBanner = actions.onClearBanner,
+                                                    onOpenChangeFile = { actions.onSetFileSheetVisible(true) },
+                                                    onPickBatchFiles = { actions.onPickBatchFiles(route.tool) },
+                                                    onAddBatchSample = { actions.onAddBatchSample(route.tool) },
+                                                    onAddBatchRecent = { conv -> actions.onAddBatchRecent(route.tool, conv) },
+                                                    onDuplicateBatchItem = { idx -> actions.onDuplicateBatchItem(route.tool, idx) },
+                                                    onMoveBatchItem = actions.onMoveBatchItem,
+                                                    onRemoveBatchItem = actions.onRemoveBatchItem,
+                                                    onUpdateTargetKb = actions.onUpdateTargetKb,
+                                                    onUpdateResizePercent = actions.onUpdateResizePercent,
+                                                    onToggleStudioFrame = actions.onToggleStudioFrame,
+                                                    onUpdateStampText = actions.onUpdateStampText,
+                                                    onUpdateHandoutMode = actions.onUpdateHandoutMode,
+                                                    onUpdateQrPayload = actions.onUpdateQrPayload,
+                                                    onUpdatePageRange = actions.onUpdatePageRange,
+                                                    onUpdatePdfImageScope = actions.onUpdatePdfImageScope,
+                                                    onUpdatePptxImageScope = actions.onUpdatePptxImageScope,
+                                                    onUpdateChromaTolerance = actions.onUpdateChromaTolerance,
+                                                    onUpdateRedactionZones = actions.onUpdateRedactionZones
                                                 )
                                             }
                                         }
@@ -359,14 +355,14 @@ fun MeldAppRoot(
                                                 result = route.conversion,
                                                 bannerMessage = uiState.bannerMessage,
                                                 isBannerError = uiState.isBannerError,
-                                                onClose = onNavigateHome,
-                                                onDismissBanner = onClearBanner,
-                                                onContinueTool = { nextTool -> onContinueTool(route.conversion, nextTool) },
-                                                onSaveToDownloads = onSaveToDownloads,
-                                                onOpenExternal = onOpenExternal,
-                                                onRenameResult = { newBase -> onRenameResult(route.conversion, newBase) },
-                                                onShowBanner = onShowBanner,
-                                                onShare = onShareResult
+                                                onClose = actions.onNavigateHome,
+                                                onDismissBanner = actions.onClearBanner,
+                                                onContinueTool = { nextTool -> actions.onContinueTool(route.conversion, nextTool) },
+                                                onSaveToDownloads = actions.onSaveToDownloads,
+                                                onOpenExternal = actions.onOpenExternal,
+                                                onRenameResult = { newBase -> actions.onRenameResult(route.conversion, newBase) },
+                                                onShowBanner = actions.onShowBanner,
+                                                onShare = actions.onShareResult
                                             )
                                         }
                                     }
@@ -383,49 +379,49 @@ fun MeldAppRoot(
 
                 if (uiState.showFileSheet) {
                     MeldChangeFileBottomSheet(
-                        onDismiss = { onSetFileSheetVisible(false) },
-                        onBrowseStorage = onPickExternalFile,
-                        onPickSample = onLoadSample
+                        onDismiss = { actions.onSetFileSheetVisible(false) },
+                        onBrowseStorage = actions.onPickExternalFile,
+                        onPickSample = actions.onLoadSample
                     )
                 }
 
                 if (uiState.showCustomizeHomeSheet) {
                     MeldCustomizeHomeBottomSheet(
                         uiState = uiState,
-                        onDismiss = { onSetCustomizeHomeSheetVisible(false) },
-                        onSwapQuickTool = onSwapHomeQuickTool,
-                        onMoveQuickTool = onMoveHomeQuickTool,
-                        onSwapGridTool = onSwapHomeGridTool,
-                        onMoveGridTool = onMoveHomeGridTool,
-                        onAddGridTool = onAddHomeGridTool,
-                        onRemoveGridTool = onRemoveHomeGridTool,
-                        onResetDefaults = onResetHomeLayout
+                        onDismiss = { actions.onSetCustomizeHomeSheetVisible(false) },
+                        onSwapQuickTool = actions.onSwapHomeQuickTool,
+                        onMoveQuickTool = actions.onMoveHomeQuickTool,
+                        onSwapGridTool = actions.onSwapHomeGridTool,
+                        onMoveGridTool = actions.onMoveHomeGridTool,
+                        onAddGridTool = actions.onAddHomeGridTool,
+                        onRemoveGridTool = actions.onRemoveHomeGridTool,
+                        onResetDefaults = actions.onResetHomeLayout
                     )
                 }
 
                 if (uiState.showRecentHistorySheet) {
                     MeldRecentHistoryBottomSheet(
                         recents = uiState.recentResults,
-                        onDismiss = { onSetRecentHistorySheetVisible(false) },
+                        onDismiss = { actions.onSetRecentHistorySheetVisible(false) },
                         onOpenResult = { recent ->
-                            onSetRecentHistorySheetVisible(false)
-                            onOpenResult(recent)
+                            actions.onSetRecentHistorySheetVisible(false)
+                            actions.onOpenResult(recent)
                         },
-                        onShareFile = onShareResult,
-                        onRemoveRecent = onRemoveRecentResult
+                        onShareFile = actions.onShareResult,
+                        onRemoveRecent = actions.onRemoveRecentResult
                     )
                 }
 
                 if (uiState.route == MeldScreenRoute.Home && uiState.bannerMessage != null && !openingDriver.showOverlay) {
                     LaunchedEffect(uiState.bannerMessage) {
                         kotlinx.coroutines.delay(2800L)
-                        onClearBanner()
+                        actions.onClearBanner()
                     }
                     Surface(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(top = 10.dp, start = 20.dp, end = 20.dp)
-                            .clickable { onClearBanner() },
+                            .clickable { actions.onClearBanner() },
                         shape = CircleShape,
                         color = if (uiState.isBannerError) colors.error else colors.bannerBg,
                         shadowElevation = 6.dp
@@ -451,21 +447,7 @@ private fun MeldHomeTabContent(
     routeAnimScope: androidx.compose.animation.AnimatedVisibilityScope,
     adaptiveSpec: MeldAdaptiveSpec,
     replayOpening: () -> Unit,
-    onSetFileSheetVisible: (Boolean) -> Unit,
-    onSetCustomizeHomeSheetVisible: (Boolean) -> Unit,
-    onSetRecentHistorySheetVisible: (Boolean) -> Unit,
-    onOpenTask: (MeldToolId) -> Unit,
-    onSelectTab: (DockTab) -> Unit,
-    onOpenResult: (app.meld.android.model.ConversionResult) -> Unit,
-    onShareResult: (File) -> Unit,
-    onSelectMode: (MeldMode) -> Unit,
-    onSelectCategory: (MeldCategory) -> Unit,
-    onToggleCompatibleOnly: (Boolean) -> Unit,
-    onSearchChange: (String) -> Unit,
-    onToggleAutoDownloads: (Boolean) -> Unit,
-    onUpdateThemeMode: (MeldThemeMode) -> Unit,
-    onClearCache: () -> Unit,
-    onUpdateHandoutMode: (Int) -> Unit,
+    actions: MeldActions,
     modifier: Modifier = Modifier
 ) {
     AnimatedContent(
@@ -491,13 +473,13 @@ private fun MeldHomeTabContent(
                         uiState = uiState,
                         openingDriver = openingDriver,
                         onReplayIntro = replayOpening,
-                        onOpenChangeFile = { onSetFileSheetVisible(true) },
-                        onOpenCustomizeHome = { onSetCustomizeHomeSheetVisible(true) },
-                        onOpenRecentHistory = { onSetRecentHistorySheetVisible(true) },
-                        onOpenTask = onOpenTask,
-                        onSeeAllTools = { onSelectTab(DockTab.ALL_TOOLS) },
-                        onOpenResult = onOpenResult,
-                        onShareFile = onShareResult,
+                        onOpenChangeFile = { actions.onSetFileSheetVisible(true) },
+                        onOpenCustomizeHome = { actions.onSetCustomizeHomeSheetVisible(true) },
+                        onOpenRecentHistory = { actions.onSetRecentHistorySheetVisible(true) },
+                        onOpenTask = actions.onOpenTask,
+                        onSeeAllTools = { actions.onSelectTab(DockTab.ALL_TOOLS) },
+                        onOpenResult = actions.onOpenResult,
+                        onShareFile = actions.onShareResult,
                         contentStartPadding = adaptiveSpec.listStartPadding,
                         contentBottomPadding = adaptiveSpec.listBottomPadding
                     )
@@ -505,12 +487,12 @@ private fun MeldHomeTabContent(
                 DockTab.ALL_TOOLS -> {
                     MeldAllToolsScreen(
                         uiState = uiState,
-                        onSelectMode = onSelectMode,
-                        onSelectCategory = onSelectCategory,
-                        onToggleCompatibleOnly = onToggleCompatibleOnly,
-                        onSearchChange = onSearchChange,
-                        onOpenTask = onOpenTask,
-                        onOpenChangeFile = { onSetFileSheetVisible(true) },
+                        onSelectMode = actions.onSelectMode,
+                        onSelectCategory = actions.onSelectCategory,
+                        onToggleCompatibleOnly = actions.onToggleCompatibleOnly,
+                        onSearchChange = actions.onSearchChange,
+                        onOpenTask = actions.onOpenTask,
+                        onOpenChangeFile = { actions.onSetFileSheetVisible(true) },
                         contentStartPadding = adaptiveSpec.listStartPadding,
                         contentBottomPadding = adaptiveSpec.listBottomPadding
                     )
@@ -518,12 +500,12 @@ private fun MeldHomeTabContent(
                 DockTab.SETTINGS -> {
                     MeldSettingsScreen(
                         uiState = uiState,
-                        onToggleAutoDownloads = onToggleAutoDownloads,
-                        onUpdateDefaultHandout = onUpdateHandoutMode,
-                        onUpdateThemeMode = onUpdateThemeMode,
+                        onToggleAutoDownloads = actions.onToggleAutoDownloads,
+                        onUpdateDefaultHandout = actions.onUpdateHandoutMode,
+                        onUpdateThemeMode = actions.onUpdateThemeMode,
                         onReplayIntro = replayOpening,
-                        onOpenCustomizeHome = { onSetCustomizeHomeSheetVisible(true) },
-                        onClearCache = onClearCache,
+                        onOpenCustomizeHome = { actions.onSetCustomizeHomeSheetVisible(true) },
+                        onClearCache = actions.onClearCache,
                         contentStartPadding = adaptiveSpec.listStartPadding,
                         contentBottomPadding = adaptiveSpec.listBottomPadding
                     )
