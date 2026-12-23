@@ -1,0 +1,362 @@
+package app.meld.android.ui.screens.tasks
+
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
+import app.meld.android.R
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.meld.android.model.MeldToolId
+import app.meld.android.model.RedactionRect
+import app.meld.android.model.SelectedFileInfo
+import app.meld.android.ui.components.MeldAdaptiveChipRow
+import app.meld.android.ui.components.MeldOutlinedTextField
+import app.meld.android.ui.components.QrMatrixStage
+import app.meld.android.ui.components.RedactSweepStage
+import app.meld.android.ui.components.RemoveBgCurtainStage
+import app.meld.android.ui.components.ResizeFrameStage
+import app.meld.android.ui.components.SpecializedToolShowcaseCard
+import app.meld.android.ui.components.TactileCard
+import app.meld.android.ui.components.TactileChipPill
+import app.meld.android.ui.components.TactileRulerSlider
+import app.meld.android.ui.components.renderPdfPagePreview
+import app.meld.android.ui.theme.MeldDimens
+import app.meld.android.ui.theme.meldColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.max
+
+@Composable
+internal fun ResizeTaskControls(
+    percent: Int,
+    addFrame: Boolean,
+    onUpdatePercent: (Int) -> Unit,
+    onToggleFrame: (Boolean) -> Unit
+) {
+    val colors = meldColors
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        TactileCard(
+            backgroundColor = colors.butter,
+            cornerRadius = MeldDimens.CardCorner,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(22.dp)) {
+                ResizeFrameStage(percent = percent, addFrame = addFrame)
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = stringResource(R.string.scale_output_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.inkOnAccent.copy(alpha = 0.85f)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.percent_value, percent),
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                    fontSize = 54.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.inkOnAccent
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                TactileRulerSlider(
+                    value = percent.coerceIn(25, 200),
+                    minValue = 25,
+                    maxValue = 200,
+                    valueLabel = stringResource(R.string.percent_value, percent.coerceIn(25, 200)),
+                    onValueChange = onUpdatePercent
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.percent_value, 25),
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = colors.inkOnAccent
+                    )
+                    Text(
+                        text = stringResource(R.string.percent_value, 200),
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = colors.inkOnAccent
+                    )
+                }
+            }
+        }
+
+        TactileCard(
+            backgroundColor = colors.surface,
+            cornerRadius = 20.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = addFrame,
+                        role = Role.Switch,
+                        onValueChange = onToggleFrame
+                    )
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.add_studio_border_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = stringResource(R.string.add_studio_border_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                }
+                Switch(
+                    checked = addFrame,
+                    onCheckedChange = null,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.inkOnAccent,
+                        checkedTrackColor = colors.coral,
+                        checkedBorderColor = colors.border,
+                        uncheckedThumbColor = colors.textSecondary,
+                        uncheckedTrackColor = colors.warmSurface,
+                        uncheckedBorderColor = colors.border
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RemoveBgTaskControls(
+    tolerance: Int,
+    onUpdateTolerance: (Int) -> Unit
+) {
+    val removeColors = meldColors
+    TactileCard(
+        backgroundColor = removeColors.butter,
+        cornerRadius = MeldDimens.CardCorner,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(22.dp)) {
+            RemoveBgCurtainStage(tolerance = tolerance)
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.edge_feathering_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = removeColors.inkOnAccent.copy(alpha = 0.85f)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "$tolerance",
+                style = TextStyle(fontFeatureSettings = "tnum"),
+                fontSize = 52.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = removeColors.inkOnAccent
+            )
+            Text(
+                text = stringResource(R.string.edge_feathering_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = removeColors.inkOnAccent.copy(alpha = 0.85f)
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            TactileRulerSlider(
+                value = tolerance.coerceIn(15, 95),
+                minValue = 15,
+                maxValue = 95,
+                valueLabel = "${tolerance.coerceIn(15, 95)}",
+                onValueChange = onUpdateTolerance
+            )
+        }
+    }
+}
+
+@Composable
+internal fun QrTaskControls(
+    payload: String,
+    onUpdatePayload: (String) -> Unit
+) {
+    val colors = meldColors
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        QrMatrixStage(payload = payload)
+
+        MeldOutlinedTextField(
+            value = payload,
+            onValueChange = onUpdatePayload,
+            labelText = stringResource(R.string.qr_payload_label),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+private data class RedactionPreset(
+    val rect: RedactionRect,
+    @StringRes val labelRes: Int
+)
+
+private fun RedactionRect.matchesBounds(other: RedactionRect): Boolean =
+    left == other.left && top == other.top && right == other.right && bottom == other.bottom
+
+@Composable
+internal fun RedactTaskControls(
+    file: SelectedFileInfo?,
+    selectedZones: List<RedactionRect>,
+    onUpdateZones: (List<RedactionRect>) -> Unit
+) {
+    val presetZones = remember {
+        listOf(
+            RedactionPreset(RedactionRect(0.08f, 0.08f, 0.92f, 0.17f), R.string.redact_zone_header_id),
+            RedactionPreset(RedactionRect(0.10f, 0.24f, 0.90f, 0.34f), R.string.redact_zone_upper_strip),
+            RedactionPreset(RedactionRect(0.10f, 0.42f, 0.90f, 0.56f), R.string.redact_zone_mid_block),
+            RedactionPreset(RedactionRect(0.10f, 0.76f, 0.90f, 0.88f), R.string.redact_zone_footer_sig),
+            RedactionPreset(RedactionRect(0.04f, 0.04f, 0.96f, 0.96f), R.string.redact_zone_full_page)
+        )
+    }
+
+    var pdfPreview by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(file?.file?.absolutePath, file?.sizeBytes) {
+        pdfPreview = withContext(Dispatchers.IO) {
+            if (file != null && file.extension.equals("pdf", ignoreCase = true) && file.file.isFile) {
+                renderPdfPagePreview(file.file, maxDim = 640)
+            } else null
+        }
+    }
+
+    DisposableEffect(pdfPreview) {
+        val bmp = pdfPreview
+        onDispose {
+            if (bmp != null && !bmp.isRecycled) bmp.recycle()
+        }
+    }
+
+    val colors = meldColors
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        RedactSweepStage()
+
+        if (pdfPreview != null) {
+            TactileCard(
+                backgroundColor = colors.surface,
+                cornerRadius = MeldDimens.CardCorner,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = stringResource(R.string.redaction_targets_header, selectedZones.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(595f / 842f)
+                            .background(colors.paperFill)
+                    ) {
+                        pdfPreview?.let { bmp ->
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = stringResource(R.string.cd_redact_preview),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            for (zone in selectedZones) {
+                                val l = size.width * zone.left
+                                val t = size.height * zone.top
+                                val w = size.width * (zone.right - zone.left)
+                                val h = size.height * (zone.bottom - zone.top)
+                                drawRect(
+                                    color = colors.inkOnAccent.copy(alpha = 0.88f),
+                                    topLeft = Offset(l, t),
+                                    size = Size(w, h)
+                                )
+                                drawRect(
+                                    color = colors.coral,
+                                    topLeft = Offset(l, t),
+                                    size = Size(w, h),
+                                    style = Stroke(width = 2.dp.toPx())
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        MeldAdaptiveChipRow(horizontalSpacing = 10.dp) {
+            presetZones.forEach { preset ->
+                val isSelected = selectedZones.any { it.matchesBounds(preset.rect) }
+                TactileChipPill(
+                    label = stringResource(preset.labelRes),
+                    selected = isSelected,
+                    onClick = {
+                        val updated = if (isSelected) {
+                            selectedZones.filterNot { it.matchesBounds(preset.rect) }
+                        } else {
+                            selectedZones + preset.rect
+                        }
+                        onUpdateZones(updated)
+                    }
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+internal fun GenericConversionTaskCard(
+    tool: MeldToolId,
+    file: SelectedFileInfo?
+) {
+    SpecializedToolShowcaseCard(tool = tool, file = file)
+}
+
