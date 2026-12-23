@@ -313,4 +313,41 @@ class MeldMainActivityUiTest {
             modeChipHeight >= minTouchPx
         )
     }
+
+    @Test
+    fun mainActivity_clearCacheShowsConfirmationDialogAndCancels() {
+        val context = composeRule.activity
+        composeRule.waitForIdle()
+
+        composeRule.onNode(navTabMatcher(context, R.string.nav_prefs))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val clearCacheTitle = context.getString(R.string.clear_cache_title)
+        composeRule.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasText(clearCacheTitle))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(clearCacheTitle)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val confirmTitle = context.getString(R.string.clear_cache_confirm_title)
+        val confirmAction = context.getString(R.string.clear_cache_confirm_action)
+        composeRule.onNodeWithText(confirmTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(confirmAction).assertIsDisplayed()
+
+        composeRule.onNodeWithText(context.getString(R.string.action_cancel))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(confirmTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(confirmAction).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.vm_cache_cleared))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(clearCacheTitle).assertIsDisplayed()
+    }
 }
