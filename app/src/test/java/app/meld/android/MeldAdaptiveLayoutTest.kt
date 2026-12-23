@@ -53,9 +53,18 @@ class MeldAdaptiveLayoutTest {
     @Test
     fun largeFontScaleAdaptsDockClearanceAndGridColumns() {
         assertFalse(MeldAdaptiveLayout.isLargeFontScale(1.0f))
-        assertFalse(MeldAdaptiveLayout.isLargeFontScale(1.3f))
+        assertFalse(MeldAdaptiveLayout.isLargeFontScale(1.15f))
+        assertFalse(MeldAdaptiveLayout.isLargeFontScale(1.29f))
+        assertTrue(MeldAdaptiveLayout.isLargeFontScale(1.30f))
+        assertTrue(MeldAdaptiveLayout.isLargeFontScale(1.45f))
         assertTrue(MeldAdaptiveLayout.isLargeFontScale(1.5f))
         assertTrue(MeldAdaptiveLayout.isLargeFontScale(2.0f))
+
+        assertFalse(MeldAdaptiveLayout.isNarrowOrLargeFont(widthDp = 360f, fontScale = 1.0f))
+        assertFalse(MeldAdaptiveLayout.isNarrowOrLargeFont(widthDp = 411f, fontScale = 1.15f))
+        assertTrue(MeldAdaptiveLayout.isNarrowOrLargeFont(widthDp = 359f, fontScale = 1.0f))
+        assertTrue(MeldAdaptiveLayout.isNarrowOrLargeFont(widthDp = 411f, fontScale = 1.30f))
+        assertTrue(MeldAdaptiveLayout.isNarrowOrLargeFont(widthDp = 320f, fontScale = 1.45f))
 
         val portrait200 = MeldAdaptiveLayout.specForWindow(
             windowWidthDp = 411f,

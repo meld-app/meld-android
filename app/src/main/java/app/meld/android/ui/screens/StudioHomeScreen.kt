@@ -69,6 +69,8 @@ import app.meld.android.R
 import app.meld.android.model.ConversionResult
 import app.meld.android.model.MeldToolId
 import app.meld.android.model.SelectedFileInfo
+import app.meld.android.model.bidiIsolate
+import app.meld.android.model.middleEllipsize
 import app.meld.android.ui.MeldAdaptiveLayout
 import app.meld.android.ui.MeldUiState
 import app.meld.android.ui.components.MeldOpeningDriver
@@ -333,7 +335,8 @@ fun MeldStudioHomeScreen(
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = file?.cleanTitle ?: stringResource(R.string.default_lecture_deck),
+                                text = file?.cleanTitle?.middleEllipsize(44)?.bidiIsolate()
+                                    ?: stringResource(R.string.default_lecture_deck),
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = colors.inkOnAccent,
                                 maxLines = if (largeFont) 2 else 1,
@@ -389,7 +392,7 @@ fun MeldStudioHomeScreen(
                             translationY = (1f - qtT) * slide22Px
                         },
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.quick_tools_heading),
@@ -397,13 +400,14 @@ fun MeldStudioHomeScreen(
                         color = colors.textPrimary,
                         modifier = Modifier.align(Alignment.CenterVertically)
                     )
-                    Row(
+                    FlowRow(
                         modifier = Modifier.align(Alignment.CenterVertically),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Box(
                             modifier = Modifier
+                                .align(Alignment.CenterVertically)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clip(CircleShape)
                                 .clickable(role = Role.Button) { onOpenCustomizeHome() },
@@ -437,6 +441,7 @@ fun MeldStudioHomeScreen(
                         }
                         Box(
                             modifier = Modifier
+                                .align(Alignment.CenterVertically)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(role = Role.Button) { onSeeAllTools() },
@@ -683,18 +688,20 @@ fun MeldStudioHomeScreen(
                         translationY = (1f - recT) * slide22Px
                     }
                 ) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.recent_outputs_heading),
                             style = MaterialTheme.typography.headlineSmall,
-                            color = colors.textPrimary
+                            color = colors.textPrimary,
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
                         Box(
                             modifier = Modifier
+                                .align(Alignment.CenterVertically)
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable(role = Role.Button) { onOpenRecentHistory() },
@@ -735,7 +742,9 @@ fun MeldStudioHomeScreen(
                                         text = stringResource(
                                             R.string.recent_title_with_ext,
                                             stringResource(recent.tool.titleRes),
-                                            recent.outputFile.extension.uppercase()
+                                            recent.outputFile.extension.uppercase().ifBlank {
+                                                stringResource(R.string.stage_badge_file)
+                                            }
                                         ),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = colors.textPrimary,
@@ -829,7 +838,9 @@ private fun QuickToolBentoCard(
                 Text(
                     text = stringResource(tool.titleRes),
                     style = MaterialTheme.typography.titleMedium,
-                    color = colors.inkOnAccent
+                    color = colors.inkOnAccent,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

@@ -54,6 +54,8 @@ import app.meld.android.model.MeldToolId
 import app.meld.android.model.ProgressUnit
 import app.meld.android.model.RedactionRect
 import app.meld.android.model.SelectedFileInfo
+import app.meld.android.model.bidiIsolate
+import app.meld.android.model.middleEllipsize
 import app.meld.android.ui.MeldUiState
 import app.meld.android.ui.components.TactileCard
 import app.meld.android.ui.components.TactileCircleIconButton
@@ -72,7 +74,8 @@ import app.meld.android.ui.screens.tasks.ResizeTaskControls
 import app.meld.android.ui.screens.tasks.RemoveBgTaskControls
 import app.meld.android.ui.screens.tasks.QrTaskControls
 import app.meld.android.ui.screens.tasks.RedactTaskControls
-import app.meld.android.ui.screens.tasks.BatchQueueTaskControls
+import app.meld.android.ui.screens.tasks.BatchQueueHeaderCard
+import app.meld.android.ui.screens.tasks.batchQueueItems
 import app.meld.android.ui.screens.tasks.batchSummaryForCollage
 import app.meld.android.ui.screens.tasks.PagedImageExportTaskControls
 import app.meld.android.ui.screens.tasks.GenericConversionTaskCard
@@ -144,7 +147,7 @@ fun MeldTaskScreen(
         tool == MeldToolId.SCAN_QR -> stringResource(R.string.qr_task_subtitle)
         file != null -> stringResource(
             R.string.file_info_inline,
-            file.cleanTitle,
+            file.cleanTitle.middleEllipsize(36).bidiIsolate(),
             file.localizedMetaLine()
         )
         else -> stringResource(R.string.built_in_sample_ready)
@@ -194,126 +197,131 @@ fun MeldTaskScreen(
             }
 
             // Contextual Tactile Card per Tool (shared-bounds morph target from Home/Tools grid tile)
-            item {
-                Box(modifier = Modifier.meldSharedToolBounds("tool-${tool.name}")) {
-                    when (tool) {
-                        MeldToolId.COMPRESS, MeldToolId.COMPRESS_PDF -> {
-                            CompressTaskControls(
-                                sourceBytes = file?.sizeBytes ?: (72L * 1024L),
-                                targetKb = options.targetKb,
-                                onUpdateTargetKb = onUpdateTargetKb
-                            )
-                        }
-
-                        MeldToolId.HANDOUT, MeldToolId.PPTX_HANDOUT -> {
-                            HandoutTaskControls(
-                                pagesPerSheet = options.handoutPagesPerSheet,
-                                onUpdateHandoutMode = onUpdateHandoutMode
-                            )
-                        }
-
-                        MeldToolId.PDF_EXTRACT -> {
-                            SplitPdfTaskControls(
-                                file = file,
-                                totalPages = file?.pageCount ?: 4,
-                                startPage = options.pageRangeStart,
-                                endPage = options.pageRangeEnd,
-                                onUpdateRange = onUpdatePageRange
-                            )
-                        }
-
-                        MeldToolId.PDF_TO_PNG,
-                        MeldToolId.PDF_TO_JPG -> {
-                            val pdfPages = if (file != null && tool.acceptsExtension(file.extension)) {
-                                (file.pageCount ?: 1).coerceAtLeast(1)
-                            } else {
-                                4
+            if (tool.supportsBatchQueue) {
+                item {
+                    Box(modifier = Modifier.meldSharedToolBounds("tool-${tool.name}")) {
+                        BatchQueueHeaderCard(
+                            tool = tool,
+                            stagedFiles = batchFiles,
+                            recentResults = uiState.recentResults,
+                            onPickFiles = onPickBatchFiles,
+                            onAddSample = onAddBatchSample,
+                            onAddRecent = onAddBatchRecent
+                        )
+                    }
+                }
+                batchQueueItems(
+                    tool = tool,
+                    stagedFiles = batchFiles,
+                    onDuplicateItem = onDuplicateBatchItem,
+                    onMoveItem = onMoveBatchItem,
+                    onRemoveItem = onRemoveBatchItem
+                )
+            } else {
+                item {
+                    Box(modifier = Modifier.meldSharedToolBounds("tool-${tool.name}")) {
+                        when (tool) {
+                            MeldToolId.COMPRESS, MeldToolId.COMPRESS_PDF -> {
+                                CompressTaskControls(
+                                    sourceBytes = file?.sizeBytes ?: (72L * 1024L),
+                                    targetKb = options.targetKb,
+                                    onUpdateTargetKb = onUpdateTargetKb
+                                )
                             }
-                            PagedImageExportTaskControls(
-                                tool = tool,
-                                totalUnits = pdfPages,
-                                exportAll = options.pdfImageAllPages,
-                                selectedUnit = options.pdfImagePage,
-                                onUpdateScope = onUpdatePdfImageScope
-                            )
-                        }
 
-                        MeldToolId.PPTX_TO_PNG,
-                        MeldToolId.PPTX_TO_JPG -> {
-                            val slideTotal = if (file != null && tool.acceptsExtension(file.extension)) {
-                                (file.slideCount ?: 1).coerceAtLeast(1)
-                            } else {
-                                3
+                            MeldToolId.HANDOUT, MeldToolId.PPTX_HANDOUT -> {
+                                HandoutTaskControls(
+                                    pagesPerSheet = options.handoutPagesPerSheet,
+                                    onUpdateHandoutMode = onUpdateHandoutMode
+                                )
                             }
-                            PagedImageExportTaskControls(
-                                tool = tool,
-                                totalUnits = slideTotal,
-                                exportAll = options.pptxImageAllSlides,
-                                selectedUnit = options.pptxImageSlide,
-                                onUpdateScope = onUpdatePptxImageScope
-                            )
-                        }
 
-                        MeldToolId.LOCK_STAMP -> {
-                            StampTaskControls(
-                                stampText = options.stampText,
-                                onUpdateStampText = onUpdateStampText
-                            )
-                        }
+                            MeldToolId.PDF_EXTRACT -> {
+                                SplitPdfTaskControls(
+                                    file = file,
+                                    totalPages = file?.pageCount ?: 4,
+                                    startPage = options.pageRangeStart,
+                                    endPage = options.pageRangeEnd,
+                                    onUpdateRange = onUpdatePageRange
+                                )
+                            }
 
-                        MeldToolId.RESIZE_IMAGE -> {
-                            ResizeTaskControls(
-                                percent = options.resizePercent,
-                                addFrame = options.addStudioFrame,
-                                onUpdatePercent = onUpdateResizePercent,
-                                onToggleFrame = onToggleStudioFrame
-                            )
-                        }
+                            MeldToolId.PDF_TO_PNG,
+                            MeldToolId.PDF_TO_JPG -> {
+                                val pdfPages = if (file != null && tool.acceptsExtension(file.extension)) {
+                                    (file.pageCount ?: 1).coerceAtLeast(1)
+                                } else {
+                                    4
+                                }
+                                PagedImageExportTaskControls(
+                                    tool = tool,
+                                    totalUnits = pdfPages,
+                                    exportAll = options.pdfImageAllPages,
+                                    selectedUnit = options.pdfImagePage,
+                                    onUpdateScope = onUpdatePdfImageScope
+                                )
+                            }
 
-                        MeldToolId.REMOVE_BG -> {
-                            RemoveBgTaskControls(
-                                tolerance = options.chromaTolerance,
-                                onUpdateTolerance = onUpdateChromaTolerance
-                            )
-                        }
+                            MeldToolId.PPTX_TO_PNG,
+                            MeldToolId.PPTX_TO_JPG -> {
+                                val slideTotal = if (file != null && tool.acceptsExtension(file.extension)) {
+                                    (file.slideCount ?: 1).coerceAtLeast(1)
+                                } else {
+                                    3
+                                }
+                                PagedImageExportTaskControls(
+                                    tool = tool,
+                                    totalUnits = slideTotal,
+                                    exportAll = options.pptxImageAllSlides,
+                                    selectedUnit = options.pptxImageSlide,
+                                    onUpdateScope = onUpdatePptxImageScope
+                                )
+                            }
 
-                        MeldToolId.SCAN_QR -> {
-                            QrTaskControls(
-                                payload = options.qrPayloadText,
-                                onUpdatePayload = onUpdateQrPayload
-                            )
-                        }
+                            MeldToolId.LOCK_STAMP -> {
+                                StampTaskControls(
+                                    stampText = options.stampText,
+                                    onUpdateStampText = onUpdateStampText
+                                )
+                            }
 
-                        MeldToolId.REDACT -> {
-                            RedactTaskControls(
-                                file = file,
-                                selectedZones = options.redactionZones,
-                                onUpdateZones = onUpdateRedactionZones
-                            )
-                        }
+                            MeldToolId.RESIZE_IMAGE -> {
+                                ResizeTaskControls(
+                                    percent = options.resizePercent,
+                                    addFrame = options.addStudioFrame,
+                                    onUpdatePercent = onUpdateResizePercent,
+                                    onToggleFrame = onToggleStudioFrame
+                                )
+                            }
 
-                        MeldToolId.PDF_MERGE,
-                        MeldToolId.COLLAGE,
-                        MeldToolId.IMG_TO_PDF,
-                        MeldToolId.PACK_ZIP -> {
-                            BatchQueueTaskControls(
-                                tool = tool,
-                                stagedFiles = batchFiles,
-                                recentResults = uiState.recentResults,
-                                onPickFiles = onPickBatchFiles,
-                                onAddSample = onAddBatchSample,
-                                onAddRecent = onAddBatchRecent,
-                                onDuplicateItem = onDuplicateBatchItem,
-                                onMoveItem = onMoveBatchItem,
-                                onRemoveItem = onRemoveBatchItem
-                            )
-                        }
+                            MeldToolId.REMOVE_BG -> {
+                                RemoveBgTaskControls(
+                                    tolerance = options.chromaTolerance,
+                                    onUpdateTolerance = onUpdateChromaTolerance
+                                )
+                            }
 
-                        else -> {
-                            GenericConversionTaskCard(
-                                tool = tool,
-                                file = file
-                            )
+                            MeldToolId.SCAN_QR -> {
+                                QrTaskControls(
+                                    payload = options.qrPayloadText,
+                                    onUpdatePayload = onUpdateQrPayload
+                                )
+                            }
+
+                            MeldToolId.REDACT -> {
+                                RedactTaskControls(
+                                    file = file,
+                                    selectedZones = options.redactionZones,
+                                    onUpdateZones = onUpdateRedactionZones
+                                )
+                            }
+
+                            else -> {
+                                GenericConversionTaskCard(
+                                    tool = tool,
+                                    file = file
+                                )
+                            }
                         }
                     }
                 }

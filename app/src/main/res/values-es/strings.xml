@@ -583,6 +583,8 @@
     <string name="recent_outputs_view_all">Ver todo (%1$d)</string>
     <string name="recent_history_sheet_title">Conversiones recientes</string>
     <string name="recent_history_sheet_subtitle">Guardadas en caché local (máx. %1$d). Abre, comparte o elimina elementos.</string>
+    <string name="recent_history_empty_title">Sin conversiones recientes todavía</string>
+    <string name="recent_history_empty_subtitle">Ejecuta cualquier herramienta para guardar historial temporal aquí.</string>
     <string name="cd_remove_recent_result">Eliminar del historial</string>
     <string name="vm_recent_removed">Eliminado del historial reciente</string>
     <string name="compatible_filter_chip">Para .%1$s (%2$d)</string>

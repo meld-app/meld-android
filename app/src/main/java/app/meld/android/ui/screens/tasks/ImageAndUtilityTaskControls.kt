@@ -229,7 +229,7 @@ internal fun QrTaskControls(
 
         MeldOutlinedTextField(
             value = payload,
-            onValueChange = onUpdatePayload,
+            onValueChange = { onUpdatePayload(it.take(1024)) },
             labelText = stringResource(R.string.qr_payload_label),
             modifier = Modifier.fillMaxWidth()
         )

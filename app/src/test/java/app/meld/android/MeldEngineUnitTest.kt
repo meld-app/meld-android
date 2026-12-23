@@ -7,6 +7,10 @@ import app.meld.android.model.MeldCategory
 import app.meld.android.model.MeldMode
 import app.meld.android.model.MeldToolId
 import app.meld.android.model.SelectedFileInfo
+import app.meld.android.model.bidiIsolate
+import app.meld.android.model.formatGroupedInt
+import app.meld.android.model.middleEllipsize
+import app.meld.android.ui.MeldAdaptiveLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -869,5 +873,43 @@ class MeldEngineUnitTest {
 
         assertTrue(MeldToolId.entries.all { it.matchesQuery("   ", "", "", "") })
         assertTrue(MeldToolId.entries.none { it.matchesQuery("zzzznonexistent123", "Title", "Subtitle", "Badge") })
+    }
+
+    @Test
+    fun middleEllipsize_trimsShortPreservesExtensionAndRespectsMinBounds() {
+        assertEquals("short.pdf", "  short.pdf  ".middleEllipsize(34))
+        assertEquals("1234567890", "1234567890".middleEllipsize(6))
+
+        val longFilename = "Quarterly_Financial_Summary_2026_Final_Reviewed_v3.pptx"
+        val ellipsized = longFilename.middleEllipsize(24)
+        assertEquals(24, ellipsized.length)
+        assertEquals("Quarterly_Finan…_v3.pptx", ellipsized)
+        assertTrue(ellipsized.endsWith("_v3.pptx"))
+
+        val minSeven = "abcdefghijk".middleEllipsize(7)
+        assertEquals("abcd…jk", minSeven)
+    }
+
+    @Test
+    fun bidiIsolate_wrapsNonEmptyAndLeavesEmptyUnchanged() {
+        assertEquals("", "".bidiIsolate())
+        assertEquals("\u2068ملف_اختبار.pdf\u2069", "ملف_اختبار.pdf".bidiIsolate())
+        assertEquals("\u2068report.pdf\u2069", "report.pdf".bidiIsolate())
+    }
+
+    @Test
+    fun formatGroupedInt_formatsUsingLocaleIntegerGrouping() {
+        val expected = java.text.NumberFormat.getIntegerInstance().format(1234567)
+        assertEquals(expected, formatGroupedInt(1234567))
+        assertEquals("42", formatGroupedInt(42))
+    }
+
+    @Test
+    fun isNarrowOrLargeFont_triggersOnNarrowWidthOr130FontScale() {
+        assertFalse(MeldAdaptiveLayout.isNarrowOrLargeFont(widthDp = 360f, fontScale = 1.0f))
+        assertFalse(MeldAdaptiveLayout.isNarrowOrLargeFont(widthDp = 411f, fontScale = 1.29f))
+        assertTrue(MeldAdaptiveLayout.isNarrowOrLargeFont(widthDp = 359f, fontScale = 1.0f))
+        assertTrue(MeldAdaptiveLayout.isNarrowOrLargeFont(widthDp = 411f, fontScale = 1.30f))
+        assertTrue(MeldAdaptiveLayout.isNarrowOrLargeFont(widthDp = 320f, fontScale = 1.50f))
     }
 }

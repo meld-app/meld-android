@@ -89,12 +89,13 @@ class MeldMainActivityUiTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(context.getString(R.string.customize_home))
+            .performScrollTo()
             .assertIsDisplayed()
             .performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithText(context.getString(R.string.home_edit_sheet_title))
-            .assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(context.getString(R.string.home_edit_sheet_title))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
 
         // Put Bento slot 1 into swap mode and pick PPTX to PDF from the catalog search
         composeRule.onAllNodesWithText(context.getString(R.string.home_edit_swap))
@@ -107,6 +108,7 @@ class MeldMainActivityUiTest {
             .performScrollToNode(hasText(searchPlaceholder))
         composeRule.onNodeWithText(searchPlaceholder)
             .performTextInput("PPTX")
+        Espresso.closeSoftKeyboard()
         composeRule.waitForIdle()
 
         val pptxToPdfTitle = context.getString(R.string.tool_pptx_to_pdf_title)
@@ -127,10 +129,20 @@ class MeldMainActivityUiTest {
             .assertIsDisplayed()
 
         // Restore smart defaults
-        composeRule.onNodeWithText(context.getString(R.string.customize_home))
+        val customizeLabel = context.getString(R.string.customize_home)
+        val resetDefaultsLabel = context.getString(R.string.home_edit_reset_defaults)
+        composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+                .and(hasText(customizeLabel))
+        )
+            .performScrollTo()
+            .assertIsDisplayed()
             .performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.home_edit_reset_defaults))
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(resetDefaultsLabel)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(resetDefaultsLabel)
             .performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(doneLabel)

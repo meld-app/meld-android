@@ -46,6 +46,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,6 +79,8 @@ internal fun ResultOutputInspectorSheet(
     val file = result.outputFile
     val ext = file.extension.lowercase()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val previewHeight = (screenHeightDp * 0.44f).dp.coerceIn(180.dp, 340.dp)
 
     val titleRes = when {
         ext in setOf("md", "txt", "json", "html") -> R.string.inspector_title_text
@@ -95,6 +98,7 @@ internal fun ResultOutputInspectorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -154,7 +158,7 @@ internal fun ResultOutputInspectorSheet(
                         cornerRadius = 18.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(340.dp)
+                            .height(previewHeight)
                     ) {
                         SelectionContainer {
                             Text(
@@ -192,7 +196,7 @@ internal fun ResultOutputInspectorSheet(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(340.dp),
+                            .height(previewHeight),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(entries.size, key = { idx -> "${idx}_${entries[idx].name}" }) { idx ->
@@ -289,7 +293,7 @@ internal fun ResultOutputInspectorSheet(
                         cornerRadius = 18.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(360.dp)
+                            .height(previewHeight)
                     ) {
                         Box(
                             modifier = Modifier
@@ -337,7 +341,7 @@ internal fun ResultOutputInspectorSheet(
                         cornerRadius = 18.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(360.dp)
+                            .height(previewHeight)
                     ) {
                         Box(
                             modifier = Modifier

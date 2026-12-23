@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -48,6 +49,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,7 +78,8 @@ private fun MeldNavTabPill(
     minWidth: Dp,
     minHeight: Dp,
     horizontalPadding: Dp,
-    cornerRadius: Dp
+    cornerRadius: Dp,
+    modifier: Modifier = Modifier
 ) {
     val colors = meldColors
     val haptic = LocalHapticFeedback.current
@@ -95,7 +98,7 @@ private fun MeldNavTabPill(
     val shape = RoundedCornerShape(cornerRadius)
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .clip(shape)
             .semantics {
                 role = androidx.compose.ui.semantics.Role.Tab
@@ -133,7 +136,8 @@ private fun MeldNavTabPill(
                 fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                 color = if (selected) colors.dockSelectedContent else colors.dockUnselectedContent,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -148,7 +152,6 @@ fun MeldFloatingBottomDock(
 ) {
     val colors = meldColors
     val density = LocalDensity.current
-    val largeFont = MeldAdaptiveLayout.isLargeFontScale(density.fontScale)
     val slide90Px = with(density) { 90.dp.toPx() }
     val dockT = if (!openingDriver.showOverlay) 1f else openingDriver.navDockAnim.value
 
@@ -165,25 +168,29 @@ fun MeldFloatingBottomDock(
         border = BorderStroke(2.dp, colors.dockBorder),
         shadowElevation = 8.dp
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MeldNavItems.forEach { (tab, labelRes, icon) ->
-                MeldNavTabPill(
-                    tab = tab,
-                    label = stringResource(labelRes),
-                    icon = icon,
-                    activeTab = activeTab,
-                    onSelectTab = onSelectTab,
-                    minWidth = if (largeFont) 64.dp else 76.dp,
-                    minHeight = 52.dp,
-                    horizontalPadding = if (largeFont) 10.dp else 14.dp,
-                    cornerRadius = 999.dp
-                )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val narrowOrLarge = MeldAdaptiveLayout.isNarrowOrLargeFont(maxWidth.value, density.fontScale)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (narrowOrLarge) 6.dp else 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (narrowOrLarge) 4.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MeldNavItems.forEach { (tab, labelRes, icon) ->
+                    MeldNavTabPill(
+                        tab = tab,
+                        label = stringResource(labelRes),
+                        icon = icon,
+                        activeTab = activeTab,
+                        onSelectTab = onSelectTab,
+                        minWidth = 0.dp,
+                        minHeight = 52.dp,
+                        horizontalPadding = if (narrowOrLarge) 6.dp else 12.dp,
+                        cornerRadius = 999.dp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
