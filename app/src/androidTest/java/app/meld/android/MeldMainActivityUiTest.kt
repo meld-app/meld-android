@@ -19,9 +19,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -164,18 +166,22 @@ class MeldMainActivityUiTest {
         ).onFirst().performClick()
         val searchPlaceholder = context.getString(R.string.search_tools_placeholder)
         composeRule.onNodeWithText(searchPlaceholder).performTextInput("Resize")
+        Espresso.closeSoftKeyboard()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.tool_resize_image_title)).performClick()
+        composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+                .and(hasText(context.getString(R.string.tool_resize_image_title)))
+        ).performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // TactileRulerSlider exposes ProgressBarRangeInfo semantics
         composeRule.onNode(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
-        ).assertIsDisplayed()
+        ).performScrollTo().assertIsDisplayed()
 
         // Full-row Role.Switch on Add Studio Border defaults ON and toggles OFF cleanly on row click
         val switchMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
-        composeRule.onNode(switchMatcher).assertIsDisplayed().assertIsOn()
+        composeRule.onNode(switchMatcher).performScrollTo().assertIsDisplayed().assertIsOn()
         composeRule.onNodeWithText(context.getString(R.string.add_studio_border_title)).performClick()
         composeRule.waitForIdle()
         composeRule.onNode(switchMatcher).assertIsOff()
@@ -191,36 +197,51 @@ class MeldMainActivityUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.search_tools_placeholder))
             .performTextInput("PDF to Te")
+        Espresso.closeSoftKeyboard()
         composeRule.waitForIdle()
-        // Pause monotonic frame advancing while Task/Result screens show continuous animations
-        composeRule.mainClock.autoAdvance = false
-        composeRule.onNodeWithText(context.getString(R.string.tool_pdf_to_txt_title)).performClick()
-        repeat(12) { composeRule.mainClock.advanceTimeBy(80L) }
+        val pdfToTxtCard = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+            .and(hasText(context.getString(R.string.tool_pdf_to_txt_title)))
+        composeRule.onNode(pdfToTxtCard).performScrollTo()
+        composeRule.waitForIdle()
+        val pdfToTxtCta = context.getString(R.string.tool_pdf_to_txt_cta)
+        try {
+            // Pause monotonic frame advancing while Task/Result screens show continuous animations
+            composeRule.mainClock.autoAdvance = false
+            composeRule.onNode(pdfToTxtCard).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.mainClock.advanceTimeBy(80L)
+                composeRule.onAllNodesWithText(pdfToTxtCta)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            repeat(6) { composeRule.mainClock.advanceTimeBy(80L) }
 
-        composeRule.onNodeWithText(context.getString(R.string.tool_pdf_to_txt_cta)).performClick()
-        composeRule.waitUntil(timeoutMillis = 10_000L) {
-            composeRule.mainClock.advanceTimeBy(100L)
-            composeRule.onAllNodesWithText(context.getString(R.string.result_heading))
-                .fetchSemanticsNodes().isNotEmpty()
+            composeRule.onNodeWithText(pdfToTxtCta).performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.mainClock.advanceTimeBy(100L)
+                composeRule.onAllNodesWithText(context.getString(R.string.result_heading))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            repeat(12) { composeRule.mainClock.advanceTimeBy(80L) }
+
+            // Verify Pro Result actions: Inspect, Copy text, Rename, Save, Open, Share
+            composeRule.onNodeWithText(context.getString(R.string.action_inspect)).assertIsDisplayed()
+            composeRule.onNodeWithText(context.getString(R.string.action_copy_text)).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(context.getString(R.string.cd_rename_file)).assertIsDisplayed()
+            composeRule.onNodeWithText(context.getString(R.string.action_save)).assertIsDisplayed()
+            composeRule.onNodeWithText(context.getString(R.string.action_open)).assertIsDisplayed()
+            composeRule.onNodeWithText(context.getString(R.string.action_share)).assertIsDisplayed()
+
+            // Copy text shows pinned confirmation banner & Inspect opens full text sheet
+            composeRule.onNodeWithText(context.getString(R.string.action_copy_text)).performClick()
+            repeat(8) { composeRule.mainClock.advanceTimeBy(80L) }
+            composeRule.onNodeWithText(context.getString(R.string.vm_copied_output_text)).assertIsDisplayed()
+
+            composeRule.onNodeWithText(context.getString(R.string.action_inspect)).performClick()
+            repeat(10) { composeRule.mainClock.advanceTimeBy(80L) }
+            composeRule.onNodeWithText(context.getString(R.string.inspector_title_text, "TXT")).assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
         }
-        repeat(12) { composeRule.mainClock.advanceTimeBy(80L) }
-
-        // Verify Pro Result actions: Inspect, Copy text, Rename, Save, Open, Share
-        composeRule.onNodeWithText(context.getString(R.string.action_inspect)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.action_copy_text)).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.cd_rename_file)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.action_save)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.action_open)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.action_share)).assertIsDisplayed()
-
-        // Copy text shows pinned confirmation banner & Inspect opens full text sheet
-        composeRule.onNodeWithText(context.getString(R.string.action_copy_text)).performClick()
-        repeat(8) { composeRule.mainClock.advanceTimeBy(80L) }
-        composeRule.onNodeWithText(context.getString(R.string.vm_copied_output_text)).assertIsDisplayed()
-
-        composeRule.onNodeWithText(context.getString(R.string.action_inspect)).performClick()
-        repeat(10) { composeRule.mainClock.advanceTimeBy(80L) }
-        composeRule.onNodeWithText(context.getString(R.string.inspector_title_text, "TXT")).assertIsDisplayed()
     }
 
     @Test
@@ -379,22 +400,32 @@ class MeldMainActivityUiTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(searchPlaceholder).performTextInput("Remove BG")
+        Espresso.closeSoftKeyboard()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.tool_requires_sample_tag))
             .assertIsDisplayed()
 
+        val removeBgCard = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+            .and(hasText(context.getString(R.string.tool_remove_bg_title)))
+        composeRule.onNode(removeBgCard).performScrollTo()
+        composeRule.waitForIdle()
+
+        val removeBgCta = context.getString(R.string.tool_remove_bg_cta)
         try {
             composeRule.mainClock.autoAdvance = false
-            composeRule.onNodeWithText(context.getString(R.string.tool_remove_bg_title))
-                .performClick()
-            repeat(12) { composeRule.mainClock.advanceTimeBy(80L) }
+            composeRule.onNode(removeBgCard).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.mainClock.advanceTimeBy(80L)
+                composeRule.onAllNodesWithText(removeBgCta)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            repeat(6) { composeRule.mainClock.advanceTimeBy(80L) }
 
             val useSampleLabel = context.getString(R.string.action_use_sample_file)
             composeRule.onNode(hasScrollToIndexAction())
                 .performScrollToNode(hasText(useSampleLabel))
             composeRule.onNodeWithText(useSampleLabel).assertIsDisplayed()
 
-            val removeBgCta = context.getString(R.string.tool_remove_bg_cta)
             composeRule.onNodeWithText(removeBgCta).assertIsNotEnabled()
 
             composeRule.onNodeWithText(useSampleLabel).performClick()
