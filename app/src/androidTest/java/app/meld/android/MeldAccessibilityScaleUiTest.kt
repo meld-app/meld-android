@@ -19,6 +19,8 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -330,8 +332,9 @@ class MeldAccessibilityScaleUiTest {
         composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(headlineText))
         composeRule.onNodeWithText(headlineText).assertIsDisplayed()
 
-        composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(dummyTxt.name))
-        composeRule.onNodeWithText(dummyTxt.name).assertIsDisplayed()
+        val expectedFilename = dummyTxt.name.middleEllipsize(44).bidiIsolate()
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(expectedFilename))
+        composeRule.onNodeWithText(expectedFilename).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.cd_rename_file))
             .assertIsDisplayed()
 
@@ -523,9 +526,10 @@ class MeldAccessibilityScaleUiTest {
         repeat(6) { composeRule.mainClock.advanceTimeBy(80L) }
 
         val groupedEnd = NumberFormat.getIntegerInstance().format(1284)
-        composeRule.onNode(hasScrollToIndexAction())
+        composeRule.onAllNodes(hasScrollToIndexAction())
+            .onFirst()
             .performScrollToNode(hasText(groupedEnd))
-        composeRule.onNodeWithText(groupedEnd).assertIsDisplayed()
+        composeRule.onAllNodesWithText(groupedEnd).onFirst().assertIsDisplayed()
 
         val fromLabelNode = composeRule.onNodeWithText(context.getString(R.string.from_page_label))
             .assertIsDisplayed()
