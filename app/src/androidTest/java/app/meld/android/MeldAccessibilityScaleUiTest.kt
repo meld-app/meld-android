@@ -215,8 +215,10 @@ class MeldAccessibilityScaleUiTest {
         val firstToolTitle = context.getString(MeldToolId.IMG_TO_JPG.titleRes)
         val firstToolBadge = context.getString(MeldToolId.IMG_TO_JPG.badgeRes)
         composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(firstToolTitle))
-        val toolTitleNode = composeRule.onNodeWithText(firstToolTitle).assertIsDisplayed()
-        val toolBadgeNode = composeRule.onNodeWithText(firstToolBadge).assertIsDisplayed()
+        val toolTitleNode = composeRule.onNodeWithText(firstToolTitle, useUnmergedTree = true)
+            .assertIsDisplayed()
+        val toolBadgeNode = composeRule.onNodeWithText(firstToolBadge, useUnmergedTree = true)
+            .assertIsDisplayed()
         assertNodesDoNotOverlap(toolTitleNode, toolBadgeNode, "Tool card title vs badge")
     }
 
