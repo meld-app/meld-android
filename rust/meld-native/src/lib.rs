@@ -89,6 +89,56 @@ pub extern "system" fn Java_app_meld_android_engine_MeldNativeBridge_nativeSanit
 }
 
 #[no_mangle]
+pub extern "system" fn Java_app_meld_android_engine_MeldNativeBridge_nativeOrganizePdf(
+    mut env: JNIEnv,
+    _class: JClass,
+    input_path: JString,
+    pages_1based: JIntArray,
+    rotations_deg: JIntArray,
+    output_path: JString,
+) -> jint {
+    let (Some(inp), Some(out)) = (
+        read_jstring(&mut env, &input_path),
+        read_jstring(&mut env, &output_path),
+    ) else {
+        return -1;
+    };
+
+    let Ok(page_len) = env.get_array_length(&pages_1based) else {
+        return -1;
+    };
+    let Ok(rot_len) = env.get_array_length(&rotations_deg) else {
+        return -1;
+    };
+    if page_len <= 0 || page_len != rot_len {
+        return -1;
+    }
+
+    let len = page_len as usize;
+    let mut raw_pages = vec![0i32; len];
+    let mut raw_rots = vec![0i32; len];
+    if env.get_int_array_region(&pages_1based, 0, &mut raw_pages).is_err() {
+        return -1;
+    }
+    if env.get_int_array_region(&rotations_deg, 0, &mut raw_rots).is_err() {
+        return -1;
+    }
+
+    let mut pages_u32 = Vec::with_capacity(len);
+    for p in raw_pages {
+        if p <= 0 {
+            return -1;
+        }
+        pages_u32.push(p as u32);
+    }
+
+    match pdf::organize_pdf(&inp, &pages_u32, &raw_rots, &out) {
+        Ok(pages) => pages as jint,
+        Err(_) => -1,
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_app_meld_android_engine_MeldNativeBridge_nativeStripImageMetadataLossless(
     mut env: JNIEnv,
     _class: JClass,
@@ -268,6 +318,46 @@ mod tests {
         let raw_str = String::from_utf8_lossy(&raw_sanitized);
         assert!(!raw_str.contains("Confidential Author"));
         assert!(!raw_str.contains("SecretAuthorXMP"));
+
+        let organized = temp_path("organized.pdf");
+        let org_count = pdf::organize_pdf(
+            &merged.to_string_lossy(),
+            &[3, 1],
+            &[90, 180],
+            &organized.to_string_lossy(),
+        )
+        .unwrap();
+        assert_eq!(org_count, 2);
+        let loaded_org = Document::load(&organized).unwrap();
+        let org_pages = loaded_org.get_pages();
+        assert_eq!(org_pages.len(), 2);
+        assert!(loaded_org.extract_text(&[1]).unwrap().contains("Beta Page 3"));
+        assert!(loaded_org.extract_text(&[2]).unwrap().contains("Alpha Page 1"));
+        assert_eq!(
+            loaded_org
+                .get_object(*org_pages.get(&1).unwrap())
+                .unwrap()
+                .as_dict()
+                .unwrap()
+                .get(b"Rotate")
+                .unwrap()
+                .as_i64()
+                .unwrap(),
+            90
+        );
+        assert_eq!(
+            loaded_org
+                .get_object(*org_pages.get(&2).unwrap())
+                .unwrap()
+                .as_dict()
+                .unwrap()
+                .get(b"Rotate")
+                .unwrap()
+                .as_i64()
+                .unwrap(),
+            180
+        );
+        let _ = fs::remove_file(organized);
         let loaded_san = Document::load(&sanitized).unwrap();
         assert!(loaded_san.trailer.get(b"Info").is_err());
         assert!(loaded_san.extract_text(&[1]).unwrap().contains("Alpha Page 1"));

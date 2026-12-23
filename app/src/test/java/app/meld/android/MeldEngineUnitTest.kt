@@ -1003,4 +1003,24 @@ class MeldEngineUnitTest {
         assertTrue(MeldToolId.STRIP_EXIF.matchesQuery("heif", "", "", ""))
         assertEquals(MeldToolId.UNZIP, app.meld.android.model.HomeLayoutConfig.defaultQuickTripleForExtension("zip").first)
     }
+
+    @Test
+    fun pdfOrganizeAndSignModels_bindPdfExtensionsAndSearch() {
+        assertTrue(MeldToolId.PDF_ORGANIZE.acceptsExtension("pdf"))
+        assertTrue(MeldToolId.SIGN_PDF.acceptsExtension("pdf"))
+        assertFalse(MeldToolId.PDF_ORGANIZE.acceptsExtension("png"))
+
+        assertTrue(MeldToolId.PDF_ORGANIZE.matchesQuery("rotate", "Organize PDF", "", "Pages"))
+        assertTrue(MeldToolId.PDF_ORGANIZE.matchesQuery("reorder", "Organize PDF", "", "Pages"))
+        assertTrue(MeldToolId.SIGN_PDF.matchesQuery("signature", "Sign PDF", "", "Sign"))
+
+        val placements = app.meld.android.model.SignaturePlacement.entries
+        assertEquals(3, placements.size)
+        placements.forEach { slot ->
+            assertTrue(slot.leftNorm in 0f..1f)
+            assertTrue(slot.topNorm in 0f..1f)
+            assertTrue(slot.leftNorm + slot.widthNorm <= 1f)
+            assertTrue(slot.topNorm + slot.heightNorm <= 1f)
+        }
+    }
 }

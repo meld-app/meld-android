@@ -255,6 +255,10 @@ private fun RedactionRect.matchesBounds(other: RedactionRect): Boolean =
 internal fun RedactTaskControls(
     file: SelectedFileInfo?,
     selectedZones: List<RedactionRect>,
+    targetPage: Int = 1,
+    allPages: Boolean = true,
+    onUpdateTargetPage: (Int) -> Unit = {},
+    onToggleAllPages: (Boolean) -> Unit = {},
     onUpdateZones: (List<RedactionRect>) -> Unit
 ) {
     val presetZones = remember {
@@ -267,11 +271,14 @@ internal fun RedactTaskControls(
         )
     }
 
+    val totalPages = (file?.pageCount ?: 4).coerceAtLeast(1)
+    val clampedPage = targetPage.coerceIn(1, totalPages)
+
     var pdfPreview by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    LaunchedEffect(file?.file?.absolutePath, file?.sizeBytes) {
+    LaunchedEffect(file?.file?.absolutePath, file?.sizeBytes, clampedPage) {
         pdfPreview = withContext(Dispatchers.IO) {
             if (file != null && file.extension.equals("pdf", ignoreCase = true) && file.file.isFile) {
-                renderPdfPagePreview(file.file, maxDim = 640)
+                renderPdfPagePreview(file.file, maxDim = 640, pageIndex0Based = clampedPage - 1)
             } else null
         }
     }
@@ -286,6 +293,30 @@ internal fun RedactTaskControls(
     val colors = meldColors
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         RedactSweepStage()
+
+        if (totalPages > 1) {
+            MeldAdaptiveChipRow(horizontalSpacing = 10.dp) {
+                TactileChipPill(
+                    label = stringResource(R.string.redact_scope_all_pages, totalPages),
+                    selected = allPages,
+                    onClick = { onToggleAllPages(true) }
+                )
+                TactileChipPill(
+                    label = stringResource(R.string.redact_scope_single_page, clampedPage),
+                    selected = !allPages,
+                    onClick = { onToggleAllPages(false) }
+                )
+            }
+            if (!allPages) {
+                PageStepperCard(
+                    title = stringResource(R.string.redact_page_stepper_label, totalPages),
+                    value = clampedPage,
+                    onMinus = { onUpdateTargetPage(max(1, clampedPage - 1)) },
+                    onPlus = { onUpdateTargetPage(minOf(totalPages, clampedPage + 1)) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
 
         if (pdfPreview != null) {
             TactileCard(

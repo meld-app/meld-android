@@ -603,4 +603,42 @@
     <string name="vm_recent_removed">Removed from recent history</string>
     <string name="compatible_filter_chip">For .%1$s (%2$d)</string>
     <string name="tools_count_summary">Showing %1$d of %2$d tools</string>
+
+    <!-- Wave B: Visual PDF Page Organizer, Sign PDF & Per-Page Redact -->
+    <string name="tool_pdf_organize_title">Organize PDF</string>
+    <string name="tool_pdf_organize_badge">Pages</string>
+    <string name="tool_pdf_organize_subtitle">Reorder, rotate 90°, or delete pages losslessly</string>
+    <string name="tool_pdf_organize_cta">Save organized PDF</string>
+    <string name="tool_pdf_organize_result">Pages reorganized.</string>
+
+    <string name="tool_sign_pdf_title">Sign PDF</string>
+    <string name="tool_sign_pdf_badge">Sign</string>
+    <string name="tool_sign_pdf_subtitle">Draw a signature or type your name onto any PDF page</string>
+    <string name="tool_sign_pdf_cta">Sign document</string>
+    <string name="tool_sign_pdf_result">PDF signed.</string>
+
+    <string name="organize_pages_header">KEEPING %1$d OF %2$d PAGES</string>
+    <string name="organize_page_badge">P%1$d</string>
+    <string name="organize_rotate_angle">%1$d°</string>
+    <string name="organize_reset">Reset</string>
+    <string name="cd_rotate_page">Rotate page 90 degrees</string>
+    <string name="cd_delete_page">Remove page</string>
+    <string name="organize_cta_pages">Save %1$d-page PDF</string>
+
+    <string name="sign_pad_label">DRAW SIGNATURE</string>
+    <string name="sign_pad_hint">Draw your signature inside the box below</string>
+    <string name="sign_typed_label">Or type signature name (optional)</string>
+    <string name="sign_clear">Clear</string>
+    <string name="sign_undo">Undo</string>
+    <string name="sign_place_bottom_right">Bottom right</string>
+    <string name="sign_place_bottom_center">Bottom center</string>
+    <string name="sign_place_bottom_left">Bottom left</string>
+    <string name="sign_scope_page_only">Page %1$d only</string>
+    <string name="sign_scope_all_pages">All pages</string>
+    <string name="sign_page_stepper_label">Target page (1–%1$d)</string>
+    <string name="sign_need_signature_hint">Draw on the pad above or type a name to sign.</string>
+
+    <string name="redact_scope_all_pages">All %1$d pages</string>
+    <string name="redact_scope_single_page">Page %1$d only</string>
+    <string name="redact_page_stepper_label">Preview &amp; redact page (1–%1$d)</string>
 </resources>

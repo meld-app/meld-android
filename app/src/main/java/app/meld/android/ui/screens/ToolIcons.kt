@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FolderOpen
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.Tune
@@ -49,6 +51,8 @@ fun iconForTool(tool: MeldToolId): ImageVector = when (tool) {
     MeldToolId.HANDOUT -> Icons.Default.GridView
     MeldToolId.LOCK_STAMP -> Icons.Default.Lock
     MeldToolId.REDACT, MeldToolId.STRIP_PDF_META -> Icons.Default.VisibilityOff
+    MeldToolId.PDF_ORGANIZE -> Icons.Default.SwapVert
+    MeldToolId.SIGN_PDF -> Icons.Default.Draw
     MeldToolId.PDF_EXTRACT -> Icons.Default.ContentCut
     MeldToolId.PDF_MERGE -> Icons.Default.Layers
     MeldToolId.VISUALIZE -> Icons.Default.GraphicEq

@@ -49,7 +49,10 @@ import app.meld.android.model.MeldCategory
 import app.meld.android.model.MeldMode
 import app.meld.android.model.MeldThemeMode
 import app.meld.android.model.MeldToolId
+import app.meld.android.model.PdfOrganizePageSpec
 import app.meld.android.model.RedactionRect
+import app.meld.android.model.SignaturePlacement
+import app.meld.android.model.SignatureStroke
 import app.meld.android.ui.components.MeldOpeningDriver
 import app.meld.android.ui.components.MeldOpeningOverlay
 import app.meld.android.ui.screens.MeldAllToolsScreen
@@ -134,6 +137,9 @@ data class MeldActions(
     val onUpdateChromaTolerance: (Int) -> Unit = {},
     val onUpdateSelectedZipEntry: (String?) -> Unit = {},
     val onExtractZipEntry: (File, String) -> Unit = { _, _ -> },
+    val onUpdateOrganizePages: (List<PdfOrganizePageSpec>) -> Unit = {},
+    val onUpdateSignature: (List<SignatureStroke>, String, Int, Boolean, SignaturePlacement) -> Unit = { _, _, _, _, _ -> },
+    val onUpdateRedactScope: (Int, Boolean) -> Unit = { _, _ -> },
     val onUpdateRedactionZones: (List<RedactionRect>) -> Unit = {},
 
     // Settings
@@ -338,6 +344,9 @@ fun MeldAppRoot(
                                                     onUpdatePptxImageScope = actions.onUpdatePptxImageScope,
                                                     onUpdateChromaTolerance = actions.onUpdateChromaTolerance,
                                                     onUpdateSelectedZipEntry = actions.onUpdateSelectedZipEntry,
+                                                    onUpdateOrganizePages = actions.onUpdateOrganizePages,
+                                                    onUpdateSignature = actions.onUpdateSignature,
+                                                    onUpdateRedactScope = actions.onUpdateRedactScope,
                                                     onUpdateRedactionZones = actions.onUpdateRedactionZones,
                                                     onUseSampleForTool = { actions.onLoadCompatibleSample(route.tool) }
                                                 )

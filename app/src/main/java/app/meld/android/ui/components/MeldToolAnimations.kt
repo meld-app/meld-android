@@ -1251,6 +1251,8 @@ fun SpecializedToolShowcaseCard(
                 MeldToolId.PDF_MERGE -> MergeBookletStage()
                 MeldToolId.PACK_ZIP -> ZipPackStage()
                 MeldToolId.UNZIP -> UnzipStage()
+                MeldToolId.PDF_ORGANIZE -> PdfOrganizeStage()
+                MeldToolId.SIGN_PDF -> SignPdfStage()
                 MeldToolId.PDF_TO_DOCX, MeldToolId.PPTX_TO_DOCX -> SheetFlipWordStage()
                 MeldToolId.PDF_TO_MD, MeldToolId.PPTX_TO_MD -> SheetToCodeTerminalStage(tag = "#", accentColor = colors.stageLimeCode)
                 MeldToolId.PDF_TO_HTML, MeldToolId.PPTX_TO_HTML -> SheetToCodeTerminalStage(tag = "</>", accentColor = colors.periwinkle)
@@ -2281,6 +2283,93 @@ internal fun UnzipStage() {
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** 21. PDF_ORGANIZE: Three miniature pages shift slots and rotate cleanly inside Coral card. */
+@Composable
+internal fun PdfOrganizeStage() {
+    val colors = meldColors
+    var replay by remember { mutableIntStateOf(0) }
+    val phaseState = rememberLoopPhaseState(2800, replay)
+    val reduceMotion = rememberReduceMotion()
+
+    MeldStageViewport(height = 148.dp, onTapReplay = { replay++ }) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(
+                Triple("P1", 0f, colors.paperFill),
+                Triple("P2", 90f, colors.butter),
+                Triple("P3", 0f, colors.paperFill)
+            ).forEachIndexed { idx, (label, targetRot, fillCol) ->
+                val activeRot = if (reduceMotion) {
+                    targetRot
+                } else {
+                    val wave = 0.5f + 0.5f * sin((phaseState.value + idx * 0.25f) * 2f * PI.toFloat())
+                    targetRot * wave
+                }
+                Surface(
+                    modifier = Modifier
+                        .size(width = 60.dp, height = 78.dp)
+                        .graphicsLayer { rotationZ = activeRot },
+                    shape = RoundedCornerShape(10.dp),
+                    color = fillCol,
+                    border = BorderStroke(1.8.dp, colors.inkOnAccent)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colors.inkOnAccent
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 22. SIGN_PDF: Crisp animated ink signature stroke sweeps onto a mini document page. */
+@Composable
+internal fun SignPdfStage() {
+    val colors = meldColors
+    var replay by remember { mutableIntStateOf(0) }
+    val phaseState = rememberLoopPhaseState(2600, replay)
+    val reduceMotion = rememberReduceMotion()
+
+    MeldStageViewport(height = 148.dp, onTapReplay = { replay++ }) {
+        Surface(
+            modifier = Modifier.size(width = 160.dp, height = 104.dp),
+            shape = RoundedCornerShape(12.dp),
+            color = colors.paperFill,
+            border = BorderStroke(1.8.dp, colors.inkOnAccent)
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+                drawLine(
+                    color = colors.inkOnAccent.copy(alpha = 0.35f),
+                    start = Offset(0f, size.height * 0.80f),
+                    end = Offset(size.width, size.height * 0.80f),
+                    strokeWidth = 2.dp.toPx()
+                )
+                val t = if (reduceMotion) 1f else (phaseState.value * 1.4f).coerceIn(0.05f, 1f)
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(size.width * 0.08f, size.height * 0.66f)
+                    if (t > 0.2f) lineTo(size.width * 0.28f, size.height * 0.32f)
+                    if (t > 0.4f) lineTo(size.width * 0.44f, size.height * 0.68f)
+                    if (t > 0.65f) lineTo(size.width * 0.64f, size.height * 0.42f)
+                    if (t > 0.85f) lineTo(size.width * 0.90f, size.height * 0.64f)
+                }
+                drawPath(
+                    path = path,
+                    color = colors.inkOnAccent,
+                    style = Stroke(width = 3.dp.toPx())
+                )
             }
         }
     }
