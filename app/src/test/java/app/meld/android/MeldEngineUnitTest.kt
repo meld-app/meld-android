@@ -832,4 +832,42 @@ class MeldEngineUnitTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun toolMatchesQuery_supportsExtensionsSynonymsMultiTokenAndMisses() {
+        val csvHits = MeldToolId.entries.filter { it.matchesQuery("csv", "", "", "") }
+        assertTrue(csvHits.containsAll(listOf(MeldToolId.SHEET_TO_PDF, MeldToolId.SHEET_TO_MD, MeldToolId.TABLE_CONVERT)))
+        assertEquals(
+            setOf(
+                MeldToolId.SCAN_QR,
+                MeldToolId.SHEET_TO_PDF,
+                MeldToolId.SHEET_TO_MD,
+                MeldToolId.TABLE_CONVERT,
+                MeldToolId.PACK_ZIP
+            ),
+            csvHits.toSet()
+        )
+
+        val pptxHits = MeldToolId.entries.filter { it.matchesQuery("pptx", "", "", "") }
+        assertTrue(pptxHits.containsAll(MeldToolId.entries.filter { it.category == MeldCategory.SLIDES }))
+        assertFalse(pptxHits.contains(MeldToolId.COMPRESS_PDF))
+
+        val exifHits = MeldToolId.entries.filter { it.matchesQuery("exif", "", "", "") }
+        assertTrue(exifHits.contains(MeldToolId.STRIP_EXIF))
+        assertTrue(exifHits.contains(MeldToolId.STRIP_PDF_META))
+        assertFalse(exifHits.contains(MeldToolId.SCAN_QR))
+
+        val shrinkHits = MeldToolId.entries.filter { it.matchesQuery("shrink", "", "", "") }
+        assertEquals(
+            setOf(MeldToolId.COMPRESS, MeldToolId.COMPRESS_PDF, MeldToolId.RESIZE_IMAGE),
+            shrinkHits.toSet()
+        )
+
+        assertTrue(MeldToolId.PDF_TO_MD.matchesQuery("pdf markdown", "PDF to Markdown", "Export markdown", "MD"))
+        assertFalse(MeldToolId.PDF_TO_TXT.matchesQuery("pdf markdown", "PDF to Text", "Extract text", "TXT"))
+        assertFalse(MeldToolId.SHEET_TO_MD.matchesQuery("pdf markdown", "Table to MD", "Markdown table", "Markdown"))
+
+        assertTrue(MeldToolId.entries.all { it.matchesQuery("   ", "", "", "") })
+        assertTrue(MeldToolId.entries.none { it.matchesQuery("zzzznonexistent123", "Title", "Subtitle", "Badge") })
+    }
 }

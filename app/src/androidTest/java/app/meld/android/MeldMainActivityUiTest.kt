@@ -5,6 +5,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -349,5 +351,63 @@ class MeldMainActivityUiTest {
         composeRule.onNodeWithText(context.getString(R.string.vm_cache_cleared))
             .assertDoesNotExist()
         composeRule.onNodeWithText(clearCacheTitle).assertIsDisplayed()
+    }
+
+    @Test
+    fun mainActivity_showsSampleBadgeExtensionSearchAndIncompatibleToolGuard() {
+        val context = composeRule.activity
+        val sampleChipLabel = context.getString(R.string.sample_file_chip)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(sampleChipLabel)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(sampleChipLabel).assertIsDisplayed()
+
+        composeRule.onNode(navTabMatcher(context, R.string.nav_tools))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val searchPlaceholder = context.getString(R.string.search_tools_placeholder)
+        composeRule.onNodeWithText(searchPlaceholder).performTextInput("csv")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tool_table_convert_title))
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.cd_clear_search))
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(searchPlaceholder).performTextInput("Remove BG")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tool_requires_sample_tag))
+            .assertIsDisplayed()
+
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.onNodeWithText(context.getString(R.string.tool_remove_bg_title))
+                .performClick()
+            repeat(12) { composeRule.mainClock.advanceTimeBy(80L) }
+
+            val useSampleLabel = context.getString(R.string.action_use_sample_file)
+            composeRule.onNode(hasScrollToIndexAction())
+                .performScrollToNode(hasText(useSampleLabel))
+            composeRule.onNodeWithText(useSampleLabel).assertIsDisplayed()
+
+            val removeBgCta = context.getString(R.string.tool_remove_bg_cta)
+            composeRule.onNodeWithText(removeBgCta).assertIsNotEnabled()
+
+            composeRule.onNodeWithText(useSampleLabel).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.mainClock.advanceTimeBy(80L)
+                composeRule.onAllNodesWithText(useSampleLabel)
+                    .fetchSemanticsNodes().isEmpty()
+            }
+            repeat(8) { composeRule.mainClock.advanceTimeBy(80L) }
+
+            composeRule.onNodeWithText(removeBgCta).assertIsEnabled()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
     }
 }

@@ -335,7 +335,8 @@ fun MeldAppRoot(
                                                     onUpdatePdfImageScope = actions.onUpdatePdfImageScope,
                                                     onUpdatePptxImageScope = actions.onUpdatePptxImageScope,
                                                     onUpdateChromaTolerance = actions.onUpdateChromaTolerance,
-                                                    onUpdateRedactionZones = actions.onUpdateRedactionZones
+                                                    onUpdateRedactionZones = actions.onUpdateRedactionZones,
+                                                    onUseSampleForTool = { actions.onLoadCompatibleSample(route.tool) }
                                                 )
                                             }
                                         }

@@ -106,8 +106,7 @@ fun MeldAllToolsScreen(
             (uiState.selectedMode == MeldMode.ALL || tool.mode == uiState.selectedMode) &&
                 (uiState.selectedCategory == MeldCategory.ALL || tool.category == uiState.selectedCategory) &&
                 (!uiState.filterCompatibleOnly || activeExt == null || tool.acceptsExtension(activeExt)) &&
-                matchesSearchQuery(
-                    tool = tool,
+                tool.matchesQuery(
                     normalizedQuery = q,
                     title = context.getString(tool.titleRes),
                     subtitle = context.getString(tool.subtitleRes),
@@ -437,61 +436,6 @@ fun MeldAllToolsScreen(
                 }
             }
         }
-    }
-}
-
-private fun matchesSearchQuery(
-    tool: MeldToolId,
-    normalizedQuery: String,
-    title: String,
-    subtitle: String,
-    badge: String
-): Boolean {
-    if (normalizedQuery.isEmpty()) return true
-    val cleanQuery = normalizedQuery.trimStart('.')
-    if (title.lowercase().contains(normalizedQuery) ||
-        subtitle.lowercase().contains(normalizedQuery) ||
-        badge.lowercase().contains(normalizedQuery)
-    ) {
-        return true
-    }
-    if (cleanQuery.isNotEmpty() &&
-        (tool.outputExtension.lowercase().contains(cleanQuery) ||
-            tool.supportedExtensions.any { it.lowercase().contains(cleanQuery) })
-    ) {
-        return true
-    }
-    val aliases = when (cleanQuery) {
-        "markdown", "md" -> setOf("md")
-        "word", "doc" -> setOf("docx")
-        "ppt", "slides", "slide", "deck", "powerpoint", "presentation" -> setOf("pptx")
-        "spreadsheet", "sheet", "table", "excel" -> setOf("csv", "tsv")
-        "archive", "bundle", "unzip" -> setOf("zip")
-        "image", "photo", "picture", "pic" -> setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff")
-        "audio", "sound", "music", "voice", "recording" -> setOf("wav", "mp3", "m4a", "aac", "ogg")
-        else -> emptySet()
-    }
-    if (aliases.isNotEmpty() &&
-        (tool.outputExtension.lowercase() in aliases ||
-            tool.supportedExtensions.any { it.lowercase() in aliases })
-    ) {
-        return true
-    }
-    return when (cleanQuery) {
-        "compress", "shrink", "kb" -> tool == MeldToolId.COMPRESS || tool == MeldToolId.COMPRESS_PDF
-        "split", "extract", "pages" -> tool == MeldToolId.PDF_EXTRACT
-        "merge", "combine", "join" ->
-            tool == MeldToolId.PDF_MERGE || tool == MeldToolId.COLLAGE || tool == MeldToolId.IMG_TO_PDF || tool == MeldToolId.PACK_ZIP
-        "watermark", "stamp", "lock" -> tool == MeldToolId.LOCK_STAMP
-        "redact", "censor", "blackout" -> tool == MeldToolId.REDACT
-        "sanitize", "exif", "metadata", "privacy" ->
-            tool == MeldToolId.STRIP_EXIF || tool == MeldToolId.STRIP_PDF_META || tool == MeldToolId.PPTX_SANITIZE
-        "bg", "background", "transparent", "cutout" -> tool == MeldToolId.REMOVE_BG
-        "resize", "scale", "frame" -> tool == MeldToolId.RESIZE_IMAGE
-        "qr", "barcode" -> tool == MeldToolId.SCAN_QR
-        "waveform", "2x", "speed" -> tool == MeldToolId.VISUALIZE || tool == MeldToolId.SPEED_2X
-        "handout", "notes" -> tool == MeldToolId.HANDOUT || tool == MeldToolId.PPTX_HANDOUT
-        else -> false
     }
 }
 
