@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,6 +62,8 @@ import androidx.compose.ui.unit.sp
 import app.meld.android.model.ConversionResult
 import app.meld.android.model.MeldToolId
 import app.meld.android.model.SelectedFileInfo
+import app.meld.android.model.bidiIsolate
+import app.meld.android.model.middleEllipsize
 import app.meld.android.ui.MeldAdaptiveLayout
 import app.meld.android.ui.components.MeldAdaptiveChipRow
 import app.meld.android.ui.components.MeldOutlinedTextField
@@ -97,7 +100,8 @@ fun MeldResultScreen(
     val colors = meldColors
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val largeFont = MeldAdaptiveLayout.isLargeFontScale(LocalDensity.current.fontScale)
+    val fontScale = LocalDensity.current.fontScale
+    val largeFont = MeldAdaptiveLayout.isLargeFontScale(fontScale)
     val ext = result.outputFile.extension.lowercase()
     val isTextCopyable = ext in setOf("md", "txt", "json", "html")
     val isInspectable = isTextCopyable ||
@@ -192,7 +196,9 @@ fun MeldResultScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = result.outputFile.name,
+                                text = result.outputFile.name
+                                    .middleEllipsize(if (largeFont) 44 else 36)
+                                    .bidiIsolate(),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textPrimary,
                                 maxLines = if (largeFont) 3 else 1,
@@ -318,26 +324,58 @@ fun MeldResultScreen(
         }
 
         // Fixed Bottom Tactile Action Bar: Save (Coral) + Open + Share
-        val bottomModifier = Modifier
-            .fillMaxWidth()
-            .background(colors.canvas)
-            .padding(horizontal = 20.dp, vertical = 14.dp)
-        if (largeFont) {
-            Column(
-                modifier = bottomModifier,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TactilePillButton(
-                    text = stringResource(R.string.action_save),
-                    icon = Icons.Default.Download,
-                    backgroundColor = colors.coral,
-                    onClick = { onSaveToDownloads(result.outputFile) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val stackActionBar = MeldAdaptiveLayout.isNarrowOrLargeFont(maxWidth.value, fontScale)
+            val bottomModifier = Modifier
+                .fillMaxWidth()
+                .background(colors.canvas)
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+            if (stackActionBar) {
+                Column(
+                    modifier = bottomModifier,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TactilePillButton(
+                        text = stringResource(R.string.action_save),
+                        icon = Icons.Default.Download,
+                        backgroundColor = colors.coral,
+                        onClick = { onSaveToDownloads(result.outputFile) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TactilePillButton(
+                            text = stringResource(R.string.action_open),
+                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            backgroundColor = colors.surface,
+                            contentColor = colors.textPrimary,
+                            onClick = { onOpenExternal(result.outputFile) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        TactilePillButton(
+                            text = stringResource(R.string.action_share),
+                            icon = Icons.Default.IosShare,
+                            backgroundColor = colors.surface,
+                            contentColor = colors.textPrimary,
+                            onClick = { onShare(result.outputFile) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            } else {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = bottomModifier,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    TactilePillButton(
+                        text = stringResource(R.string.action_save),
+                        icon = Icons.Default.Download,
+                        backgroundColor = colors.coral,
+                        onClick = { onSaveToDownloads(result.outputFile) },
+                        modifier = Modifier.weight(1.15f)
+                    )
                     TactilePillButton(
                         text = stringResource(R.string.action_open),
                         icon = Icons.AutoMirrored.Filled.OpenInNew,
@@ -355,35 +393,6 @@ fun MeldResultScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
-            }
-        } else {
-            Row(
-                modifier = bottomModifier,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TactilePillButton(
-                    text = stringResource(R.string.action_save),
-                    icon = Icons.Default.Download,
-                    backgroundColor = colors.coral,
-                    onClick = { onSaveToDownloads(result.outputFile) },
-                    modifier = Modifier.weight(1.15f)
-                )
-                TactilePillButton(
-                    text = stringResource(R.string.action_open),
-                    icon = Icons.AutoMirrored.Filled.OpenInNew,
-                    backgroundColor = colors.surface,
-                    contentColor = colors.textPrimary,
-                    onClick = { onOpenExternal(result.outputFile) },
-                    modifier = Modifier.weight(1f)
-                )
-                TactilePillButton(
-                    text = stringResource(R.string.action_share),
-                    icon = Icons.Default.IosShare,
-                    backgroundColor = colors.surface,
-                    contentColor = colors.textPrimary,
-                    onClick = { onShare(result.outputFile) },
-                    modifier = Modifier.weight(1f)
-                )
             }
         }
     }
@@ -403,7 +412,7 @@ fun MeldResultScreen(
             text = {
                 MeldOutlinedTextField(
                     value = renameDraft,
-                    onValueChange = { renameDraft = it },
+                    onValueChange = { renameDraft = it.take(80) },
                     labelText = stringResource(R.string.rename_dialog_label, ext.ifBlank { "file" }),
                     modifier = Modifier.fillMaxWidth()
                 )
