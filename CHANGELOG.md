@@ -4,6 +4,20 @@ All notable changes to **MELD for Android** are documented in this file.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-23
+
+### Added
+- **Visual PDF Page Organizer (`Organize PDF`, Rust `lopdf` + Kotlin):** Losslessly reorder, rotate (`0°/90°/180°/270°`), duplicate, or delete PDF pages in `rust/meld-native` (`organize_pdf` via JNI `nativeOrganizePdf`) preserving vector text and fonts, paired with serialized `PdfRenderer` page thumbnails and pure-Kotlin fallback (`DocumentEngine.organizePdfPages`).
+- **Sign PDF (`Sign PDF`):** Interactive finger-draw vector signature `Canvas` pad (`Undo` / `Clear`), optional typed signature caption, live page placement preview (`Bottom right`, `Bottom center`, `Bottom left`), and single-page or all-pages scope (`DocumentEngine.signPdf`).
+- **Unzip Archive (`Unzip Archive`) & Inspector Extraction:** Zip-Slip-safe canonical path validation and bounded extraction (`<= 500` entries, `<= 100 MB` streamed) in `MediaEngine.extractZipSafely` / `extractSingleZipEntry`, live entry inspection in `UnzipTaskControls`, per-entry `Extract` buttons in `ResultOutputInspectorSheet`, multi-file Downloads folder export, and `application/zip` `ACTION_VIEW` routing.
+- **`.heic` / `.heif` Photo Input Support:** Enabled across image converters, compression, resize, collage, background removal, QR scan, and EXIF stripping (`ImageDecoder` decode on API 28+, clean `.jpg` output when stripping EXIF on `.heic`/`.heif`).
+- **Per-Page Redact & Intent Routing:** Added `1..N` page preview and `All pages` vs `Page N only` scope in `Redact`, `ACTION_VIEW` system file opening for all supported extensions (`PR #47`), one-tap compatible `Use sample` pills, and multi-token search across keywords & extensions.
+
+### Changed
+- **Modular Executor & Controls:** Extracted stateless tool dispatch and sample helpers from `MeldViewModel` into `ui/MeldToolExecutor.kt` and placed organizer/signature composables in `ui/screens/tasks/PdfOrganizerAndSignControls.kt`.
+- **Responsive UI & Accessibility Hardening (`PR #48`):** Fixed 12 responsive layout, font-scale (`200%`), keyboard/IME padding, BiDi filename isolation, locale number grouping, and TalkBack semantics edge cases across Studio Home, Catalog, Task, and Result screens.
+- **Test Coverage:** Expanded test suite to `66` JVM unit tests, `25` `androidTest` instrumentation & Compose UI tests, and `3` Rust `cargo test` specs.
+
 ## [2.1.1] - 2026-12-23
 
 ### Added
