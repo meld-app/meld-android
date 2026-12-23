@@ -6,7 +6,7 @@
 <p align="center"><strong>TRANSFORM • CONVERT • ORGANIZE — 100% Local &amp; Offline</strong></p>
 
 <p align="center">
-  <a href="https://github.com/meld-app/meld-android/releases"><img src="https://img.shields.io/github/v/release/meld-app/meld-android?color=FF6B4A&style=for-the-badge" alt="Release v2.1.0" /></a>
+  <a href="https://github.com/meld-app/meld-android/releases"><img src="https://img.shields.io/github/v/release/meld-app/meld-android?color=FF6B4A&style=for-the-badge" alt="Release v2.1.1" /></a>
   <a href="https://github.com/meld-app/meld-android/actions/workflows/release-apk.yml"><img src="https://github.com/meld-app/meld-android/actions/workflows/release-apk.yml/badge.svg" alt="Release Android APK CI" /></a>
   <img src="https://img.shields.io/badge/Kotlin-2.0-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin 2.0" />
   <img src="https://img.shields.io/badge/Jetpack_Compose-Material_3-4285F4?style=for-the-badge" alt="Jetpack Compose Material 3" />
@@ -14,19 +14,18 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/meld-app/meld-android?color=2E64E5&style=for-the-badge" alt="MIT License" /></a>
 </p>
 
-Native Android application (`2.1.0`) built with **Kotlin 2.0**, **Jetpack Compose (Material 3)**, and **Android SDK 26–35**, delivering fast, zero-cloud file workflows across **PDF**, **PPTX Slides**, **Images**, **Audio**, **Tables**, and **Archives** with zero uploads and zero telemetry.
+Native Android application (`2.1.1`) built with **Kotlin 2.0**, **Jetpack Compose (Material 3)**, and **Android SDK 26–35**, delivering fast, zero-cloud file workflows across **PDF**, **PPTX Slides**, **Images**, **Audio**, **Tables**, and **Archives** with zero uploads and zero telemetry.
 
 ---
 
-## Download Signed APK (`v2.1.0`) & Verify SHA-256
+## Download Signed APK (`v2.1.1`) & Verify SHA-256
 
-1. Download [**`MELD-v2.1.0-Android.apk`**](https://github.com/meld-app/meld-android/releases/download/v2.1.0/MELD-v2.1.0-Android.apk) and its checksum [`MELD-v2.1.0-Android.apk.sha256`](https://github.com/meld-app/meld-android/releases/download/v2.1.0/MELD-v2.1.0-Android.apk.sha256) from [**GitHub Releases**](https://github.com/meld-app/meld-android/releases/tag/v2.1.0).
+1. Download [**`MELD-v2.1.1-Android.apk`**](https://github.com/meld-app/meld-android/releases/download/v2.1.1/MELD-v2.1.1-Android.apk) and its checksum [`MELD-v2.1.1-Android.apk.sha256`](https://github.com/meld-app/meld-android/releases/download/v2.1.1/MELD-v2.1.1-Android.apk.sha256) from [**GitHub Releases**](https://github.com/meld-app/meld-android/releases/tag/v2.1.1).
 2. Verify file integrity and APK signing certificate locally:
    ```bash
-   sha256sum -c MELD-v2.1.0-Android.apk.sha256
-   # Expected SHA-256: 2ac515bd65dd50fe04294b5b732244023745995d7bea7e3aaff23c1ad70bf444
+   sha256sum -c MELD-v2.1.1-Android.apk.sha256
 
-   apksigner verify --print-certs MELD-v2.1.0-Android.apk
+   apksigner verify --print-certs MELD-v2.1.1-Android.apk
    # Expected Signer #1 DN: CN=MELD for Android, OU=Mobile Studio, O=MELD, C=US
    # Expected Cert SHA-256: 26448b78d839b7e8259d952fa65302e4edd61d3530eb1a2735497bc5464c1585
    ```
@@ -103,7 +102,7 @@ Pure-Kotlin OOXML parser & Canvas/PDF renderer with embedded/mapped font resolut
 - **Result Screen Pro Tools:** Inspect outputs offline with the `Output Inspector` modal (`ResultOutputInspectorSheet` for text/Markdown/JSON/HTML, ZIP entries, PDF pages, PPTX slides, and images), 1-tap `Copy text`, inline `Rename`, `Open` (Open With system viewer via `FileProvider`), `Share`, `Save`, `Keep going` tool chaining, and pinned status/error banners.
 - **Persistent Recent Outputs & One-Tap Cache Wipe:** Persists up to **12** recent outputs (`ConversionResult.MAX_RECENT_ITEMS`) in `meld_prefs` while pruning deleted cache files across restarts, with a `"View all (N)"` modal history sheet supporting open, share, and single-item delete — paired with live `outputs/` + `imports/` storage tracking and a 1-tap wipe in `Preferences -> PRIVACY`.
 - **Live Multi-Page & Batch Progress:** Reports real-time unit progress across multi-page PDF, multi-slide PPTX, and multi-image batch conversions.
-- **Localization & Quality Gates:** English (`values/strings.xml`) & Spanish (`values-es/strings.xml`) resources verified with format-specifier parity tests, zero-error `lintDebug` CI gating in `.github/workflows/release-apk.yml`, `55+` JVM unit tests, `10+` `androidTest` instrumentation & Compose UI tests, and `3` Rust `cargo test` specs.
+- **Localization & Quality Gates:** English (`values/strings.xml`) & Spanish (`values-es/strings.xml`) resources verified with format-specifier parity tests, zero-error `lintDebug` CI gating in `.github/workflows/release-apk.yml`, `58` JVM unit tests, `16` `androidTest` instrumentation & Compose UI tests, and `3` Rust `cargo test` specs.
 
 ---
 

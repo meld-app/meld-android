@@ -4,14 +4,20 @@ All notable changes to **MELD for Android** are documented in this file.
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-23
+
 ### Added
+- **16 KB-Aligned Rust Native Core (`rust/meld-native`, `libmeld_native.so`):** Optional JNI core (`MeldNativeBridge`) providing lossless structural PDF `Merge`, `Split`, and `Sanitize` via `lopdf` (preserving vector text and fonts without rasterizing), zero-re-encode JPEG/PNG/WebP EXIF stripping, and off-heap `Remove BG` — with automatic pure-Kotlin fallbacks on JVM tests or unsupported ABIs.
 - **Result Screen Pro Tools:** `Open` (Open With external viewer via `FileProvider`), 1-tap `Copy text` for text outputs, `Output Inspector` modal (`ResultOutputInspectorSheet` for text/Markdown/JSON/HTML, ZIP entries, PDF pages, PPTX slides, and images), inline `Rename` dialog, and pinned confirmation/error banners.
 - **Recent Outputs History Sheet (12 Max):** Persists up to **12** recent outputs in `meld_prefs` with a `"View all (N)"` modal bottom sheet supporting open, share, and single-item delete.
-- **Compatibility Filter & Theme Mode:** Active-file `For .EXT (N)` compatibility filter chip on `All Tools`, scrollable Split-PDF page thumbnail strip, and `System / Light / Dark` theme switcher (`MeldThemeMode`) in Preferences.
+- **Compatibility Filter, Split Thumbnails & Theme Mode:** Active-file `For .EXT (N)` compatibility filter chip on `All Tools`, scrollable `LazyRow` all-page Split-PDF thumbnail strip, Clear Cache confirmation `AlertDialog`, and persisted `System / Light / Dark` theme switcher (`MeldThemeMode`) in Preferences.
+- **Governance & Repository Standards:** Added `.github/CODEOWNERS`, `GOVERNANCE.md`, `CONTRIBUTING.md`, `PRIVACY.md`, `SECURITY.md`, issue/PR templates, and badged `README.md`.
 
 ### Changed
-- **Modular UI & Animation Performance:** Split monolithic Home/Task/Result screen files into focused modules under `ui/screens/` and `ui/screens/tasks/`; converted `MeldToolAnimations.kt` stage loops to `rememberLoopPhaseState(): State<Float>` so animations read phase in Draw/Layer/Layout lambdas without recomposing static siblings every frame.
-- **Test Coverage:** Expanded test suite to `55+` JVM unit tests, `10+` `androidTest` instrumentation & Compose UI tests, and `3` Rust `cargo test` specs.
+- **Modular UI & Callback Architecture:** Split monolithic Home/Task/Result screen files into focused modules under `ui/screens/` and `ui/screens/tasks/`, and bundled `MeldAppRoot` callbacks into `@Immutable MeldActions`.
+- **Animation Performance:** Converted `MeldToolAnimations.kt` stage loops to `rememberLoopPhaseState(): State<Float>` and deferred `ResultShowcaseCard` `idleBob` so animations read phase in Draw/Layer/Layout scopes without recomposing static siblings every frame.
+- **Accessibility & Reliability:** Added accessibility semantics, shared input styling, `48.dp` minimum touch targets, Bento card min-height fixes, and active task cancellation support.
+- **Test Coverage:** Expanded test suite to `58` JVM unit tests, `16` `androidTest` instrumentation & Compose UI tests (including `200%` font-scale and touch-target verification), and `3` Rust `cargo test` specs.
 
 ## [2.1.0] - 2026-11-19
 
