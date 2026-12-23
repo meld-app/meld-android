@@ -105,6 +105,9 @@
     <string name="privacy_promise_body">MELD requests zero internet permission. Your documents never touch a server.</string>
     <string name="clear_cache_title">Clear local cache &amp; history</string>
     <string name="clear_cache_subtitle" formatted="false">%1$s in temporary workspace • %2$d recent item(s) — tap to wipe</string>
+    <string name="clear_cache_confirm_title">Clear cached files?</string>
+    <string name="clear_cache_confirm_message">This deletes %1$s of temporary conversions and %2$d recent history entries. Saved files in Downloads are kept.</string>
+    <string name="clear_cache_confirm_action">Clear cache</string>
     <string name="auto_downloads_title">Save directly to Downloads/MELD</string>
     <string name="auto_downloads_on_desc">On: every result is also copied to Downloads/MELD.</string>
     <string name="auto_downloads_off_desc">Off: files stay private inside MELD until you tap Save.</string>

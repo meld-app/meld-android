@@ -2,6 +2,17 @@
 
 All notable changes to **MELD for Android** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Result Screen Pro Tools:** `Open` (Open With external viewer via `FileProvider`), 1-tap `Copy text` for text outputs, `Output Inspector` modal (`ResultOutputInspectorSheet` for text/Markdown/JSON/HTML, ZIP entries, PDF pages, PPTX slides, and images), inline `Rename` dialog, and pinned confirmation/error banners.
+- **Recent Outputs History Sheet (12 Max):** Persists up to **12** recent outputs in `meld_prefs` with a `"View all (N)"` modal bottom sheet supporting open, share, and single-item delete.
+- **Compatibility Filter & Theme Mode:** Active-file `For .EXT (N)` compatibility filter chip on `All Tools`, scrollable Split-PDF page thumbnail strip, and `System / Light / Dark` theme switcher (`MeldThemeMode`) in Preferences.
+
+### Changed
+- **Modular UI & Animation Performance:** Split monolithic Home/Task/Result screen files into focused modules under `ui/screens/` and `ui/screens/tasks/`; converted `MeldToolAnimations.kt` stage loops to `rememberLoopPhaseState(): State<Float>` so animations read phase in Draw/Layer/Layout lambdas without recomposing static siblings every frame.
+- **Test Coverage:** Expanded test suite to `55+` JVM unit tests, `10+` `androidTest` instrumentation & Compose UI tests, and `3` Rust `cargo test` specs.
+
 ## [2.1.0] - 2026-11-19
 
 ### Added

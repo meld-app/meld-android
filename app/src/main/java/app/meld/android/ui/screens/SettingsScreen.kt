@@ -32,18 +32,23 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,6 +79,7 @@ fun MeldSettingsScreen(
     contentBottomPadding: Dp = 136.dp
 ) {
     val colors = meldColors
+    var showClearCacheDialog by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = contentStartPadding, end = 20.dp, top = 12.dp, bottom = contentBottomPadding),
@@ -141,7 +147,7 @@ fun MeldSettingsScreen(
             TactileCard(
                 backgroundColor = colors.surface,
                 cornerRadius = 22.dp,
-                onClick = onClearCache,
+                onClick = { showClearCacheDialog = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -414,6 +420,53 @@ fun MeldSettingsScreen(
                 }
             }
         }
+    }
+
+    if (showClearCacheDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearCacheDialog = false },
+            containerColor = colors.canvas,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
+            title = {
+                Text(
+                    text = stringResource(R.string.clear_cache_confirm_title),
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(
+                        R.string.clear_cache_confirm_message,
+                        SelectedFileInfo.formatByteCount(uiState.cachedStorageBytes),
+                        uiState.recentResults.size
+                    ),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearCacheDialog = false
+                        onClearCache()
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.clear_cache_confirm_action),
+                        fontWeight = FontWeight.Bold,
+                        color = colors.coral
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearCacheDialog = false }) {
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        )
     }
 }
 

@@ -18,6 +18,7 @@ import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import app.meld.android.R
 import app.meld.android.model.MeldThemeMode
+import app.meld.android.ui.MeldActions
 import app.meld.android.ui.MeldAppRoot
 import app.meld.android.ui.MeldViewModel
 import app.meld.android.ui.theme.MeldTheme
@@ -91,133 +92,135 @@ class MainActivity : ComponentActivity() {
 
                 MeldAppRoot(
                     uiState = uiState,
-                    onSelectTab = { tab -> viewModel.selectDockTab(this@MainActivity, tab) },
-                    onOpenTask = viewModel::openTask,
-                    onOpenResult = viewModel::openResult,
-                    onNavigateHome = viewModel::navigateHome,
-                    onSetFileSheetVisible = viewModel::setFileSheetVisible,
-                    onSetCustomizeHomeSheetVisible = viewModel::setCustomizeHomeSheetVisible,
-                    onSetRecentHistorySheetVisible = viewModel::setRecentHistorySheetVisible,
-                    onRemoveRecentResult = { conv ->
-                        viewModel.removeRecentResult(this@MainActivity, conv)
-                    },
-                    onSwapHomeQuickTool = { slot, tool ->
-                        viewModel.swapHomeQuickTool(this@MainActivity, slot, tool)
-                    },
-                    onMoveHomeQuickTool = { idx, delta ->
-                        viewModel.moveHomeQuickTool(this@MainActivity, idx, delta)
-                    },
-                    onSwapHomeGridTool = { slot, tool ->
-                        viewModel.swapHomeGridTool(this@MainActivity, slot, tool)
-                    },
-                    onMoveHomeGridTool = { idx, delta ->
-                        viewModel.moveHomeGridTool(this@MainActivity, idx, delta)
-                    },
-                    onAddHomeGridTool = { tool ->
-                        viewModel.addHomeGridTool(this@MainActivity, tool)
-                    },
-                    onRemoveHomeGridTool = { tool ->
-                        viewModel.removeHomeGridTool(this@MainActivity, tool)
-                    },
-                    onResetHomeLayout = {
-                        viewModel.resetHomeLayoutToDefaults(this@MainActivity)
-                    },
-                    onClearBanner = viewModel::clearBanner,
-                    onPickExternalFile = {
-                        viewModel.setFileSheetVisible(false)
-                        filePickerLauncher.launch(arrayOf("*/*"))
-                    },
-                    onPickBatchFiles = { tool ->
-                        val mimeTypes = when (tool) {
-                            app.meld.android.model.MeldToolId.PDF_MERGE -> arrayOf("application/pdf")
-                            app.meld.android.model.MeldToolId.COLLAGE,
-                            app.meld.android.model.MeldToolId.IMG_TO_PDF -> arrayOf("image/*")
-                            else -> arrayOf("*/*")
+                    actions = MeldActions(
+                        onSelectTab = { tab -> viewModel.selectDockTab(this@MainActivity, tab) },
+                        onOpenTask = viewModel::openTask,
+                        onOpenResult = viewModel::openResult,
+                        onNavigateHome = viewModel::navigateHome,
+                        onSetFileSheetVisible = viewModel::setFileSheetVisible,
+                        onSetCustomizeHomeSheetVisible = viewModel::setCustomizeHomeSheetVisible,
+                        onSetRecentHistorySheetVisible = viewModel::setRecentHistorySheetVisible,
+                        onRemoveRecentResult = { conv ->
+                            viewModel.removeRecentResult(this@MainActivity, conv)
+                        },
+                        onSwapHomeQuickTool = { slot, tool ->
+                            viewModel.swapHomeQuickTool(this@MainActivity, slot, tool)
+                        },
+                        onMoveHomeQuickTool = { idx, delta ->
+                            viewModel.moveHomeQuickTool(this@MainActivity, idx, delta)
+                        },
+                        onSwapHomeGridTool = { slot, tool ->
+                            viewModel.swapHomeGridTool(this@MainActivity, slot, tool)
+                        },
+                        onMoveHomeGridTool = { idx, delta ->
+                            viewModel.moveHomeGridTool(this@MainActivity, idx, delta)
+                        },
+                        onAddHomeGridTool = { tool ->
+                            viewModel.addHomeGridTool(this@MainActivity, tool)
+                        },
+                        onRemoveHomeGridTool = { tool ->
+                            viewModel.removeHomeGridTool(this@MainActivity, tool)
+                        },
+                        onResetHomeLayout = {
+                            viewModel.resetHomeLayoutToDefaults(this@MainActivity)
+                        },
+                        onClearBanner = viewModel::clearBanner,
+                        onPickExternalFile = {
+                            viewModel.setFileSheetVisible(false)
+                            filePickerLauncher.launch(arrayOf("*/*"))
+                        },
+                        onPickBatchFiles = { tool ->
+                            val mimeTypes = when (tool) {
+                                app.meld.android.model.MeldToolId.PDF_MERGE -> arrayOf("application/pdf")
+                                app.meld.android.model.MeldToolId.COLLAGE,
+                                app.meld.android.model.MeldToolId.IMG_TO_PDF -> arrayOf("image/*")
+                                else -> arrayOf("*/*")
+                            }
+                            multiFilePickerLauncher.launch(mimeTypes)
+                        },
+                        onAddBatchSample = { tool ->
+                            viewModel.appendSampleToBatch(this@MainActivity, tool)
+                        },
+                        onAddBatchRecent = { tool, conv ->
+                            viewModel.appendRecentResultToBatch(this@MainActivity, tool, conv)
+                        },
+                        onDuplicateBatchItem = { tool, index ->
+                            viewModel.duplicateBatchItem(this@MainActivity, tool, index)
+                        },
+                        onMoveBatchItem = viewModel::moveBatchItem,
+                        onRemoveBatchItem = viewModel::removeBatchItem,
+                        onLoadSample = { preset ->
+                            viewModel.loadSamplePreset(this@MainActivity, preset)
+                        },
+                        onSelectMode = viewModel::selectMode,
+                        onSelectCategory = viewModel::selectCategory,
+                        onToggleCompatibleOnly = viewModel::toggleCompatibleOnlyFilter,
+                        onSearchChange = viewModel::updateSearchQuery,
+                        onRunTool = { tool ->
+                            viewModel.executeTool(this@MainActivity, tool)
+                        },
+                        onCancelProcessing = viewModel::cancelActiveTask,
+                        onContinueTool = viewModel::continueWithResult,
+                        onSaveToDownloads = { file ->
+                            viewModel.saveToDownloads(this@MainActivity, file)
+                        },
+                        onOpenExternal = { file ->
+                            openOutputExternal(file)
+                        },
+                        onRenameResult = { conv, newBase ->
+                            viewModel.renameResultOutput(this@MainActivity, conv, newBase)
+                        },
+                        onShowBanner = viewModel::showBanner,
+                        onShareResult = { outputFile ->
+                            shareOutputFile(outputFile)
+                        },
+                        onUpdateTargetKb = { kb ->
+                            viewModel.updateOptions { it.copy(targetKb = kb) }
+                        },
+                        onUpdateResizePercent = { pct ->
+                            viewModel.updateOptions { it.copy(resizePercent = pct) }
+                        },
+                        onToggleStudioFrame = { enabled ->
+                            viewModel.updateOptions { it.copy(addStudioFrame = enabled) }
+                        },
+                        onUpdateStampText = { text ->
+                            viewModel.updateOptions { it.copy(stampText = text) }
+                        },
+                        onUpdateQrPayload = { payload ->
+                            viewModel.updateOptions { it.copy(qrPayloadText = payload) }
+                        },
+                        onUpdatePageRange = { start, end ->
+                            viewModel.updateOptions { it.copy(pageRangeStart = start, pageRangeEnd = end) }
+                        },
+                        onUpdatePdfImageScope = { allPages, pageNumber ->
+                            viewModel.updateOptions {
+                                it.copy(pdfImageAllPages = allPages, pdfImagePage = pageNumber)
+                            }
+                        },
+                        onUpdatePptxImageScope = { allSlides, slideNumber ->
+                            viewModel.updateOptions {
+                                it.copy(pptxImageAllSlides = allSlides, pptxImageSlide = slideNumber)
+                            }
+                        },
+                        onUpdateChromaTolerance = { tol ->
+                            viewModel.updateOptions { it.copy(chromaTolerance = tol) }
+                        },
+                        onUpdateRedactionZones = { zones ->
+                            viewModel.updateOptions { it.copy(redactionZones = zones) }
+                        },
+                        onToggleAutoDownloads = { enabled ->
+                            viewModel.toggleAutoDownloads(this@MainActivity, enabled)
+                        },
+                        onUpdateThemeMode = { mode ->
+                            viewModel.updateThemeMode(this@MainActivity, mode)
+                        },
+                        onClearCache = {
+                            viewModel.clearLocalCacheAndHistory(this@MainActivity)
+                        },
+                        onUpdateHandoutMode = { pagesPerSheet ->
+                            viewModel.updateHandoutPagesPerSheet(this@MainActivity, pagesPerSheet)
                         }
-                        multiFilePickerLauncher.launch(mimeTypes)
-                    },
-                    onAddBatchSample = { tool ->
-                        viewModel.appendSampleToBatch(this@MainActivity, tool)
-                    },
-                    onAddBatchRecent = { tool, conv ->
-                        viewModel.appendRecentResultToBatch(this@MainActivity, tool, conv)
-                    },
-                    onDuplicateBatchItem = { tool, index ->
-                        viewModel.duplicateBatchItem(this@MainActivity, tool, index)
-                    },
-                    onMoveBatchItem = viewModel::moveBatchItem,
-                    onRemoveBatchItem = viewModel::removeBatchItem,
-                    onLoadSample = { preset ->
-                        viewModel.loadSamplePreset(this@MainActivity, preset)
-                    },
-                    onSelectMode = viewModel::selectMode,
-                    onSelectCategory = viewModel::selectCategory,
-                    onToggleCompatibleOnly = viewModel::toggleCompatibleOnlyFilter,
-                    onSearchChange = viewModel::updateSearchQuery,
-                    onRunTool = { tool ->
-                        viewModel.executeTool(this@MainActivity, tool)
-                    },
-                    onCancelProcessing = viewModel::cancelActiveTask,
-                    onContinueTool = viewModel::continueWithResult,
-                    onSaveToDownloads = { file ->
-                        viewModel.saveToDownloads(this@MainActivity, file)
-                    },
-                    onOpenExternal = { file ->
-                        openOutputExternal(file)
-                    },
-                    onRenameResult = { conv, newBase ->
-                        viewModel.renameResultOutput(this@MainActivity, conv, newBase)
-                    },
-                    onShowBanner = viewModel::showBanner,
-                    onShareResult = { outputFile ->
-                        shareOutputFile(outputFile)
-                    },
-                    onUpdateTargetKb = { kb ->
-                        viewModel.updateOptions { it.copy(targetKb = kb) }
-                    },
-                    onUpdateResizePercent = { pct ->
-                        viewModel.updateOptions { it.copy(resizePercent = pct) }
-                    },
-                    onToggleStudioFrame = { enabled ->
-                        viewModel.updateOptions { it.copy(addStudioFrame = enabled) }
-                    },
-                    onUpdateStampText = { text ->
-                        viewModel.updateOptions { it.copy(stampText = text) }
-                    },
-                    onUpdateQrPayload = { payload ->
-                        viewModel.updateOptions { it.copy(qrPayloadText = payload) }
-                    },
-                    onUpdatePageRange = { start, end ->
-                        viewModel.updateOptions { it.copy(pageRangeStart = start, pageRangeEnd = end) }
-                    },
-                    onUpdatePdfImageScope = { allPages, pageNumber ->
-                        viewModel.updateOptions {
-                            it.copy(pdfImageAllPages = allPages, pdfImagePage = pageNumber)
-                        }
-                    },
-                    onUpdatePptxImageScope = { allSlides, slideNumber ->
-                        viewModel.updateOptions {
-                            it.copy(pptxImageAllSlides = allSlides, pptxImageSlide = slideNumber)
-                        }
-                    },
-                    onUpdateChromaTolerance = { tol ->
-                        viewModel.updateOptions { it.copy(chromaTolerance = tol) }
-                    },
-                    onUpdateRedactionZones = { zones ->
-                        viewModel.updateOptions { it.copy(redactionZones = zones) }
-                    },
-                    onToggleAutoDownloads = { enabled ->
-                        viewModel.toggleAutoDownloads(this@MainActivity, enabled)
-                    },
-                    onUpdateThemeMode = { mode ->
-                        viewModel.updateThemeMode(this@MainActivity, mode)
-                    },
-                    onClearCache = {
-                        viewModel.clearLocalCacheAndHistory(this@MainActivity)
-                    },
-                    onUpdateHandoutMode = { pagesPerSheet ->
-                        viewModel.updateHandoutPagesPerSheet(this@MainActivity, pagesPerSheet)
-                    }
+                    )
                 )
             }
         }

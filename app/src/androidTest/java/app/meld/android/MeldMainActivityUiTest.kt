@@ -19,7 +19,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -256,5 +258,96 @@ class MeldMainActivityUiTest {
         composeRule.onNode(systemChip).performClick()
         composeRule.waitForIdle()
         composeRule.onNode(systemChip).assertIsSelected()
+    }
+
+    @Test
+    fun mainActivity_primaryPillsAndChipsMeetMinimumTouchTargetHeight() {
+        val context = composeRule.activity
+        composeRule.waitForIdle()
+
+        val minTouchPx = with(composeRule.density) { 48.dp.toPx() } - 0.5f
+
+        val homeChangeFileHeight = composeRule.onNodeWithText(context.getString(R.string.change_file))
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+            .height
+        assertTrue(
+            "Studio Home Change file touch target height ($homeChangeFileHeight px) must be >= 48dp ($minTouchPx px)",
+            homeChangeFileHeight >= minTouchPx
+        )
+
+        val customizeHomeHeight = composeRule.onNodeWithText(context.getString(R.string.customize_home))
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+            .height
+        assertTrue(
+            "Studio Home Customize touch target height ($customizeHomeHeight px) must be >= 48dp ($minTouchPx px)",
+            customizeHomeHeight >= minTouchPx
+        )
+
+        composeRule.onNode(navTabMatcher(context, R.string.nav_tools)).performClick()
+        composeRule.waitForIdle()
+
+        val toolsChangeFileHeight = composeRule.onNodeWithText(context.getString(R.string.change_file))
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+            .height
+        assertTrue(
+            "All Tools Change file touch target height ($toolsChangeFileHeight px) must be >= 48dp ($minTouchPx px)",
+            toolsChangeFileHeight >= minTouchPx
+        )
+
+        val modeChipHeight = composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+                .and(hasText(context.getString(R.string.mode_convert)))
+        )
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+            .height
+        assertTrue(
+            "TactileChipPill touch target height ($modeChipHeight px) must be >= 48dp ($minTouchPx px)",
+            modeChipHeight >= minTouchPx
+        )
+    }
+
+    @Test
+    fun mainActivity_clearCacheShowsConfirmationDialogAndCancels() {
+        val context = composeRule.activity
+        composeRule.waitForIdle()
+
+        composeRule.onNode(navTabMatcher(context, R.string.nav_prefs))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val clearCacheTitle = context.getString(R.string.clear_cache_title)
+        composeRule.onNode(hasScrollToIndexAction())
+            .performScrollToNode(hasText(clearCacheTitle))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(clearCacheTitle)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val confirmTitle = context.getString(R.string.clear_cache_confirm_title)
+        val confirmAction = context.getString(R.string.clear_cache_confirm_action)
+        composeRule.onNodeWithText(confirmTitle).assertIsDisplayed()
+        composeRule.onNodeWithText(confirmAction).assertIsDisplayed()
+
+        composeRule.onNodeWithText(context.getString(R.string.action_cancel))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(confirmTitle).assertDoesNotExist()
+        composeRule.onNodeWithText(confirmAction).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.vm_cache_cleared))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(clearCacheTitle).assertIsDisplayed()
     }
 }

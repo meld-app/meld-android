@@ -64,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -296,14 +297,11 @@ fun TactileChipPill(
         label = "chipPressScale"
     )
 
-    Surface(
+    Box(
         modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(22.dp))
-            .semantics {
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .semantics(mergeDescendants = true) {
                 role = Role.Tab
                 this.selected = selected
             }
@@ -315,16 +313,24 @@ fun TactileChipPill(
                     onClick()
                 }
             ),
-        shape = RoundedCornerShape(22.dp),
-        color = if (selected) colors.chipSelectedBg else colors.surface,
-        border = BorderStroke(MeldDimens.StrokeWidth, colors.border)
+        contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) colors.chipSelectedContent else colors.textPrimary,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
-        )
+        Surface(
+            modifier = Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+            shape = RoundedCornerShape(22.dp),
+            color = if (selected) colors.chipSelectedBg else colors.surface,
+            border = BorderStroke(MeldDimens.StrokeWidth, colors.border)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) colors.chipSelectedContent else colors.textPrimary,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+            )
+        }
     }
 }
 
@@ -899,9 +905,11 @@ fun ResultShowcaseCard(
     val checkDraw = remember { Animatable(if (reduceMotion) 1f else 0f) }
     val ringPulse = remember { Animatable(0f) }
 
-    val idleBob = if (reduceMotion) 0f else run {
+    val idlePhaseState: State<Float>? = if (reduceMotion) {
+        null
+    } else {
         val infinite = rememberInfiniteTransition(label = "resultIdleFloat")
-        val p by infinite.animateFloat(
+        infinite.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -910,7 +918,6 @@ fun ResultShowcaseCard(
             ),
             label = "idlePhase"
         )
-        sin(p * 2f * PI.toFloat())
     }
 
     LaunchedEffect(result.outputFile.absolutePath, result.durationMs) {
@@ -1044,9 +1051,14 @@ fun ResultShowcaseCard(
                                 .fillMaxHeight(0.92f)
                                 .width(155.dp)
                                 .graphicsLayer {
+                                    val bob = if (idlePhaseState != null) {
+                                        sin(idlePhaseState.value * 2f * PI.toFloat())
+                                    } else {
+                                        0f
+                                    }
                                     translationX = rightOffPx
-                                    translationY = 2.5.dp.toPx() * idleBob
-                                    rotationZ = 3.5f * fanProgress.value + 1.0f * idleBob
+                                    translationY = 2.5.dp.toPx() * bob
+                                    rotationZ = 3.5f * fanProgress.value + 1.0f * bob
                                     val s = 0.94f + 0.06f * fanProgress.value
                                     scaleX = s
                                     scaleY = s
