@@ -107,6 +107,9 @@
     <string name="privacy_promise_body">MELD no solicita permiso de internet. Tus documentos nunca salen a un servidor.</string>
     <string name="clear_cache_title">Borrar caché e historial local</string>
     <string name="clear_cache_subtitle" formatted="false">%1$s en espacio temporal • %2$d elemento(s) recientes — toca para borrar</string>
+    <string name="clear_cache_confirm_title">¿Borrar archivos en caché?</string>
+    <string name="clear_cache_confirm_message">Esto elimina %1$s de conversiones temporales y %2$d elementos del historial. Los archivos guardados en Descargas se conservan.</string>
+    <string name="clear_cache_confirm_action">Borrar caché</string>
     <string name="auto_downloads_title">Guardar directo en Descargas/MELD</string>
     <string name="auto_downloads_on_desc">Activado: cada resultado también se copia en Descargas/MELD.</string>
     <string name="auto_downloads_off_desc">Desactivado: los archivos permanecen privados en MELD hasta que tocas Guardar.</string>

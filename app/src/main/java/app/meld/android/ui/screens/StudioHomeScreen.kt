@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Arrangement
@@ -307,22 +308,27 @@ fun MeldStudioHomeScreen(
                                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                 color = colors.inkOnAccent.copy(alpha = 0.88f)
                             )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Surface(
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Box(
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clip(CircleShape)
-                                    .clickable { onOpenChangeFile() },
-                                shape = CircleShape,
-                                color = colors.surface,
-                                border = BorderStroke(MeldDimens.StrokeWidth, colors.inkOnAccent)
+                                    .clickable(role = Role.Button) { onOpenChangeFile() },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = stringResource(R.string.change_file),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.textPrimary,
-                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
-                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.surface,
+                                    border = BorderStroke(MeldDimens.StrokeWidth, colors.inkOnAccent)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.change_file),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textPrimary,
+                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -359,45 +365,55 @@ fun MeldStudioHomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Surface(
+                        Box(
                             modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(CircleShape)
-                                .clickable { onOpenCustomizeHome() },
-                            shape = CircleShape,
-                            color = colors.surface,
-                            border = BorderStroke(1.5.dp, colors.border)
+                                .clickable(role = Role.Button) { onOpenCustomizeHome() },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.surface,
+                                border = BorderStroke(1.5.dp, colors.border)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Tune,
-                                    contentDescription = null,
-                                    tint = colors.textPrimary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.customize_home),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.textPrimary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Tune,
+                                        contentDescription = null,
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.customize_home),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
-                        Text(
-                            text = stringResource(R.string.all_tools_count, MeldToolId.entries.size),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                textDecoration = TextDecoration.Underline
-                            ),
-                            color = colors.textPrimary,
+                        Box(
                             modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { onSeeAllTools() }
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                        )
+                                .clickable(role = Role.Button) { onSeeAllTools() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.all_tools_count, MeldToolId.entries.size),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    textDecoration = TextDecoration.Underline
+                                ),
+                                color = colors.textPrimary,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
 
@@ -640,17 +656,22 @@ fun MeldStudioHomeScreen(
                             style = MaterialTheme.typography.headlineSmall,
                             color = colors.textPrimary
                         )
-                        Text(
-                            text = stringResource(R.string.recent_outputs_view_all, uiState.recentResults.size),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary,
-                            textDecoration = TextDecoration.Underline,
+                        Box(
                             modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { onOpenRecentHistory() }
-                                .padding(horizontal = 6.dp, vertical = 6.dp)
-                        )
+                                .clickable(role = Role.Button) { onOpenRecentHistory() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.recent_outputs_view_all, uiState.recentResults.size),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary,
+                                textDecoration = TextDecoration.Underline,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                     recentTop.forEach { recent ->
                         TactileCard(

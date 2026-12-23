@@ -8,6 +8,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Arrangement
@@ -143,23 +145,28 @@ fun MeldAllToolsScreen(
                 }
             }
             val changeFilePill: @Composable () -> Unit = {
-                Surface(
+                Box(
                     modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
                         .clip(CircleShape)
-                        .clickable { onOpenChangeFile() },
-                    shape = CircleShape,
-                    color = colors.coral,
-                    border = BorderStroke(MeldDimens.StrokeWidth, colors.border)
+                        .clickable(role = Role.Button) { onOpenChangeFile() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = stringResource(R.string.change_file),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.inkOnAccent,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.coral,
+                        border = BorderStroke(MeldDimens.StrokeWidth, colors.border)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.change_file),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.inkOnAccent,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
                 }
             }
             if (largeFont) {
