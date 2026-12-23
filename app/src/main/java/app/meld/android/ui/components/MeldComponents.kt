@@ -53,8 +53,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -87,7 +91,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -290,6 +303,10 @@ fun TactileChipPill(
                 scaleY = scale
             }
             .clip(RoundedCornerShape(22.dp))
+            .semantics {
+                role = Role.Tab
+                this.selected = selected
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -309,6 +326,67 @@ fun TactileChipPill(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
         )
     }
+}
+
+/**
+ * Shared warm-stationery outlined input field used across search bars and task parameter forms.
+ */
+@Composable
+fun MeldOutlinedTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    labelText: String? = null,
+    placeholderText: String? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    cornerRadius: Dp = 18.dp,
+    singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    imeAction: ImeAction? = null,
+    onImeAction: (() -> Unit)? = null
+) {
+    val colors = meldColors
+    val resolvedOptions = if (imeAction != null) {
+        keyboardOptions.copy(imeAction = imeAction)
+    } else {
+        keyboardOptions
+    }
+    val resolvedActions = if (onImeAction != null) {
+        KeyboardActions(
+            onSearch = { onImeAction() },
+            onDone = { onImeAction() }
+        )
+    } else {
+        keyboardActions
+    }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = labelText?.let { txt -> { Text(txt) } },
+        placeholder = placeholderText?.let { txt -> { Text(txt) } },
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        singleLine = singleLine,
+        keyboardOptions = resolvedOptions,
+        keyboardActions = resolvedActions,
+        shape = RoundedCornerShape(cornerRadius),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = colors.surface,
+            unfocusedContainerColor = colors.surface,
+            focusedBorderColor = colors.border,
+            unfocusedBorderColor = colors.border,
+            focusedTextColor = colors.textPrimary,
+            unfocusedTextColor = colors.textPrimary,
+            focusedLabelColor = colors.textPrimary,
+            unfocusedLabelColor = colors.textSecondary,
+            focusedPlaceholderColor = colors.textSecondary,
+            unfocusedPlaceholderColor = colors.textSecondary,
+            cursorColor = colors.coral
+        ),
+        modifier = modifier
+    )
 }
 
 /**
@@ -568,14 +646,16 @@ fun TactileRulerSlider(
     minValue: Int,
     maxValue: Int,
     onValueChange: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    valueLabel: String? = null
 ) {
     val colors = meldColors
     val safeMax = maxValue.coerceAtLeast(minValue + 10)
-    val rawFraction = ((value - minValue).toFloat() / (safeMax - minValue).toFloat()).coerceIn(0f, 1f)
+    val clampedValue = value.coerceIn(minValue, safeMax)
+    val rawFraction = ((clampedValue - minValue).toFloat() / (safeMax - minValue).toFloat()).coerceIn(0f, 1f)
     val reduceMotion = rememberReduceMotion()
     val haptic = LocalHapticFeedback.current
-    var lastHapticStep by remember { mutableIntStateOf(value / 5) }
+    var lastHapticStep by remember { mutableIntStateOf(clampedValue / 5) }
 
     val animatedFraction by animateFloatAsState(
         targetValue = rawFraction,
@@ -597,6 +677,23 @@ fun TactileRulerSlider(
         modifier = modifier
             .fillMaxWidth()
             .height(64.dp)
+            .semantics(mergeDescendants = true) {
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = clampedValue.toFloat(),
+                    range = minValue.toFloat()..safeMax.toFloat(),
+                    steps = (safeMax - minValue - 1).coerceAtLeast(0)
+                )
+                stateDescription = valueLabel ?: clampedValue.toString()
+                setProgress { target ->
+                    val newVal = target.roundToInt().coerceIn(minValue, safeMax)
+                    if (newVal != clampedValue) {
+                        onValueChange(newVal)
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
             .pointerInput(minValue, safeMax) {
                 detectTapGestures { offset ->
                     val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
@@ -862,7 +959,7 @@ fun ResultShowcaseCard(
     val density = LocalDensity.current
     val renderedPreview = previewBitmap
     val ext = result.outputFile.extension.lowercase()
-    val expectsBitmapPreview = ext in setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "pdf")
+    val expectsBitmapPreview = ext in setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "pdf", "pptx")
     val showcaseState = when {
         renderedPreview != null && !renderedPreview.isRecycled -> 2
         !previewLoaded && expectsBitmapPreview -> 0

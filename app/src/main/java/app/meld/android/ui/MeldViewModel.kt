@@ -353,6 +353,17 @@ class MeldViewModel : ViewModel() {
         _uiState.update { it.copy(bannerMessage = null, isBannerError = false) }
     }
 
+    fun cancelActiveTask() {
+        activeToolJob?.cancel()
+        activeToolJob = null
+        _uiState.update {
+            it.copy(
+                isProcessing = false,
+                processingProgress = null
+            )
+        }
+    }
+
     fun continueWithResult(conversion: ConversionResult, nextTool: MeldToolId) {
         if (_uiState.value.isProcessing) return
         viewModelScope.launch {

@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -85,8 +86,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -113,6 +112,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -133,6 +133,7 @@ import app.meld.android.ui.MeldUiState
 import app.meld.android.ui.SamplePreset
 import app.meld.android.ui.components.MeldAdaptiveChipRow
 import app.meld.android.ui.components.MeldOpeningDriver
+import app.meld.android.ui.components.MeldOutlinedTextField
 import app.meld.android.ui.components.TactileCard
 import app.meld.android.ui.components.TactileChipPill
 import app.meld.android.ui.components.TactileCircleIconButton
@@ -394,7 +395,7 @@ fun MeldStudioHomeScreen(
             }
         }
 
-        // Quick Tools Section + All 31 Link (staggered qt, t1, t2, t3)
+        // Quick Tools Section + All Tools Link (staggered qt, t1, t2, t3)
         item {
             val qtT = if (!openingDriver.showOverlay) 1f else openingDriver.qtAnim.value
             val t1T = if (!openingDriver.showOverlay) 1f else openingDriver.t1Anim.value
@@ -548,11 +549,12 @@ fun MeldStudioHomeScreen(
                         }
                     }
                 } else {
-                    // Asymmetric Bento Grid matching Reference Page 1
+                    // Asymmetric Bento Grid (min height 236dp so 1.1x–1.44x font scaling never clips)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(236.dp),
+                            .height(IntrinsicSize.Min)
+                            .heightIn(min = 236.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         QuickToolBentoCard(
@@ -982,10 +984,10 @@ fun MeldAllToolsScreen(
 
         // Tactile Search Input
         item {
-            OutlinedTextField(
+            MeldOutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = onSearchChange,
-                placeholder = { Text(stringResource(R.string.search_tools_placeholder)) },
+                placeholderText = stringResource(R.string.search_tools_placeholder),
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Search,
@@ -1004,19 +1006,8 @@ fun MeldAllToolsScreen(
                         }
                     }
                 } else null,
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.surface,
-                    unfocusedContainerColor = colors.surface,
-                    focusedBorderColor = colors.border,
-                    unfocusedBorderColor = colors.border,
-                    focusedTextColor = colors.textPrimary,
-                    unfocusedTextColor = colors.textPrimary,
-                    focusedPlaceholderColor = colors.textSecondary,
-                    unfocusedPlaceholderColor = colors.textSecondary,
-                    cursorColor = colors.coral
-                ),
+                cornerRadius = 28.dp,
+                imeAction = ImeAction.Search,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -2046,10 +2037,10 @@ fun MeldCustomizeHomeBottomSheet(
                         fontWeight = FontWeight.Bold,
                         color = if (activeTargetTool != null) colors.coral else colors.textSecondary
                     )
-                    OutlinedTextField(
+                    MeldOutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text(stringResource(R.string.search_tools_placeholder)) },
+                        placeholderText = stringResource(R.string.search_tools_placeholder),
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.Search,
@@ -2068,19 +2059,8 @@ fun MeldCustomizeHomeBottomSheet(
                                 }
                             }
                         } else null,
-                        singleLine = true,
-                        shape = RoundedCornerShape(24.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = colors.surface,
-                            unfocusedContainerColor = colors.surface,
-                            focusedBorderColor = colors.border,
-                            unfocusedBorderColor = colors.border,
-                            focusedTextColor = colors.textPrimary,
-                            unfocusedTextColor = colors.textPrimary,
-                            focusedPlaceholderColor = colors.textSecondary,
-                            unfocusedPlaceholderColor = colors.textSecondary,
-                            cursorColor = colors.coral
-                        ),
+                        cornerRadius = 24.dp,
+                        imeAction = ImeAction.Search,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
