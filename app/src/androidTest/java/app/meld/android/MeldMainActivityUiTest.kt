@@ -5,6 +5,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -129,5 +132,47 @@ class MeldMainActivityUiTest {
 
         composeRule.onNodeWithText(context.getString(R.string.more_for_file_heading))
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun mainActivity_sliderAndSwitchAccessibilitySemanticsWorkEndToEnd() {
+        val context = composeRule.activity
+        composeRule.waitForIdle()
+
+        // Navigate to All Tools -> verify TactileChipPill exposes Role.Tab + selected semantics
+        composeRule.onNode(navTabMatcher(context, R.string.nav_tools)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+                .and(hasText(context.getString(R.string.mode_convert)))
+        ).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+                .and(hasText(context.getString(R.string.mode_convert)))
+        ).assertIsSelected()
+
+        // Reset filter to All (first chip row is Mode; second chip row is Category) and open Resize & Frame
+        composeRule.onAllNodes(
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+                .and(hasText(context.getString(R.string.mode_all)))
+        ).onFirst().performClick()
+        val searchPlaceholder = context.getString(R.string.search_tools_placeholder)
+        composeRule.onNodeWithText(searchPlaceholder).performTextInput("Resize")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.tool_resize_image_title)).performClick()
+        composeRule.waitForIdle()
+
+        // TactileRulerSlider exposes ProgressBarRangeInfo semantics
+        composeRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+        ).assertIsDisplayed()
+
+        // Full-row Role.Switch on Add Studio Border defaults ON and toggles OFF cleanly on row click
+        val switchMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+        composeRule.onNode(switchMatcher).assertIsDisplayed().assertIsOn()
+        composeRule.onNodeWithText(context.getString(R.string.add_studio_border_title)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(switchMatcher).assertIsOff()
     }
 }

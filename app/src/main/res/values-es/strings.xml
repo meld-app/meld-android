@@ -131,6 +131,8 @@
     <!-- Pantallas de tarea y resultado -->
     <string name="cd_back">Atrás</string>
     <string name="cd_close">Cerrar</string>
+    <string name="cd_dismiss">Descartar</string>
+    <string name="action_cancel">Cancelar</string>
     <string name="cd_decrease">Disminuir</string>
     <string name="cd_increase">Aumentar</string>
     <string name="qr_task_subtitle">Codifica texto o URLs sin conexión en una tarjeta QR ISO</string>

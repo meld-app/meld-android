@@ -129,6 +129,8 @@
     <!-- Task & Result Screens -->
     <string name="cd_back">Back</string>
     <string name="cd_close">Close</string>
+    <string name="cd_dismiss">Dismiss</string>
+    <string name="action_cancel">Cancel</string>
     <string name="cd_decrease">Decrease</string>
     <string name="cd_increase">Increase</string>
     <string name="qr_task_subtitle">Encodes text or URLs offline into an ISO QR card</string>

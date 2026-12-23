@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
                     onRunTool = { tool ->
                         viewModel.executeTool(this@MainActivity, tool)
                     },
+                    onCancelProcessing = viewModel::cancelActiveTask,
                     onContinueTool = viewModel::continueWithResult,
                     onSaveToDownloads = { file ->
                         viewModel.saveToDownloads(this@MainActivity, file)

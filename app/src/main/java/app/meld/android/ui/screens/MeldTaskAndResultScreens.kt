@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,8 +53,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -76,6 +75,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -96,6 +99,7 @@ import app.meld.android.ui.components.CollageGridAssembleStage
 import app.meld.android.ui.components.CompressPlatesStage
 import app.meld.android.ui.components.CompressionRatioPill
 import app.meld.android.ui.components.MeldAdaptiveChipRow
+import app.meld.android.ui.components.MeldOutlinedTextField
 import app.meld.android.ui.components.MergeBookletStage
 import app.meld.android.ui.components.PolaroidFormatMorphStage
 import app.meld.android.ui.components.QrMatrixStage
@@ -130,6 +134,8 @@ fun MeldTaskScreen(
     uiState: MeldUiState,
     onBack: () -> Unit,
     onRunTool: () -> Unit,
+    onCancelProcessing: () -> Unit = {},
+    onDismissBanner: () -> Unit = {},
     onOpenChangeFile: () -> Unit = {},
     onPickBatchFiles: () -> Unit = {},
     onAddBatchSample: () -> Unit = {},
@@ -349,7 +355,10 @@ fun MeldTaskScreen(
             uiState.bannerMessage?.let { msg ->
                 item {
                     if (uiState.isBannerError) {
-                        ErrorShakeBanner(message = msg)
+                        ErrorShakeBanner(
+                            message = msg,
+                            onDismiss = onDismissBanner
+                        )
                     } else {
                         InfoStatusBanner(message = msg)
                     }
@@ -470,79 +479,102 @@ fun MeldTaskScreen(
                 .background(colors.canvas)
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            TactilePillButton(
-                text = ctaLabel,
-                icon = iconForTool(tool),
-                backgroundColor = if (ctaEnabled) colors.coral else colors.warmSurface,
-                contentColor = if (ctaEnabled) colors.inkOnAccent else colors.textSecondary,
-                enabled = ctaEnabled,
-                onClick = onRunTool,
-                height = 56.dp,
-                modifier = Modifier.fillMaxWidth(),
-                customContent = if (uiState.isProcessing) {
-                    {
-                        val progress = uiState.processingProgress
-                        val statusText = when {
-                            progress == null || progress.total <= 1 -> stringResource(R.string.working_on_it)
-                            progress.unit == ProgressUnit.SLIDE ->
-                                stringResource(R.string.working_progress_slides, progress.current, progress.total)
-                            progress.unit == ProgressUnit.PHOTO ->
-                                stringResource(R.string.working_progress_photos, progress.current, progress.total)
-                            progress.unit == ProgressUnit.PDF_FILE ->
-                                stringResource(R.string.working_progress_pdfs, progress.current, progress.total)
-                            progress.unit == ProgressUnit.ARCHIVE_FILE ->
-                                stringResource(R.string.working_progress_files, progress.current, progress.total)
-                            else ->
-                                stringResource(R.string.working_progress_pages, progress.current, progress.total)
-                        }
-                        val animatedFraction by animateFloatAsState(
-                            targetValue = progress?.fraction ?: 0f,
-                            animationSpec = tween(durationMillis = 160, easing = MeldMotion.EaseOut),
-                            label = "taskProgressBar"
-                        )
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+            if (uiState.isProcessing) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val progress = uiState.processingProgress
+                    val statusText = when {
+                        progress == null || progress.total <= 1 -> stringResource(R.string.working_on_it)
+                        progress.unit == ProgressUnit.SLIDE ->
+                            stringResource(R.string.working_progress_slides, progress.current, progress.total)
+                        progress.unit == ProgressUnit.PHOTO ->
+                            stringResource(R.string.working_progress_photos, progress.current, progress.total)
+                        progress.unit == ProgressUnit.PDF_FILE ->
+                            stringResource(R.string.working_progress_pdfs, progress.current, progress.total)
+                        progress.unit == ProgressUnit.ARCHIVE_FILE ->
+                            stringResource(R.string.working_progress_files, progress.current, progress.total)
+                        else ->
+                            stringResource(R.string.working_progress_pages, progress.current, progress.total)
+                    }
+                    val animatedFraction by animateFloatAsState(
+                        targetValue = progress?.fraction ?: 0f,
+                        animationSpec = tween(durationMillis = 160, easing = MeldMotion.EaseOut),
+                        label = "taskProgressBar"
+                    )
+                    TactilePillButton(
+                        text = "",
+                        backgroundColor = colors.warmSurface,
+                        contentColor = colors.textSecondary,
+                        enabled = false,
+                        onClick = {},
+                        height = 56.dp,
+                        modifier = Modifier.weight(1f),
+                        customContent = {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.2.dp,
-                                    color = colors.textPrimary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = statusText,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.textPrimary
-                                )
-                            }
-                            if (progress != null && progress.total > 1) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.72f)
-                                        .height(3.dp)
-                                        .clip(RoundedCornerShape(1.5.dp))
-                                        .background(colors.textPrimary.copy(alpha = 0.22f))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
                                 ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.2.dp,
+                                        color = colors.textPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = statusText,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textPrimary
+                                    )
+                                }
+                                if (progress != null && progress.total > 1) {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth(animatedFraction)
+                                            .fillMaxWidth(0.72f)
                                             .height(3.dp)
                                             .clip(RoundedCornerShape(1.5.dp))
-                                            .background(colors.textPrimary)
-                                    )
+                                            .background(colors.textPrimary.copy(alpha = 0.22f))
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(animatedFraction)
+                                                .height(3.dp)
+                                                .clip(RoundedCornerShape(1.5.dp))
+                                                .background(colors.textPrimary)
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                } else null
-            )
+                    )
+                    TactileCircleIconButton(
+                        icon = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.action_cancel),
+                        onClick = onCancelProcessing,
+                        backgroundColor = colors.surface,
+                        size = 52.dp
+                    )
+                }
+            } else {
+                TactilePillButton(
+                    text = ctaLabel,
+                    icon = iconForTool(tool),
+                    backgroundColor = if (ctaEnabled) colors.coral else colors.warmSurface,
+                    contentColor = if (ctaEnabled) colors.inkOnAccent else colors.textSecondary,
+                    enabled = ctaEnabled,
+                    onClick = onRunTool,
+                    height = 56.dp,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }
@@ -642,6 +674,7 @@ private fun CompressTaskControls(
                     value = targetKb.coerceIn(10, maxSliderKb),
                     minValue = 10,
                     maxValue = maxSliderKb,
+                    valueLabel = stringResource(R.string.kb_value_format, targetKb.coerceIn(10, maxSliderKb)),
                     onValueChange = {
                         showCustomInput = false
                         onUpdateTargetKb(it)
@@ -700,7 +733,7 @@ private fun CompressTaskControls(
         }
 
         AnimatedVisibility(visible = showCustomInput) {
-            OutlinedTextField(
+            MeldOutlinedTextField(
                 value = customText,
                 onValueChange = { txt ->
                     val digitsOnly = txt.filter { it.isDigit() }.take(4)
@@ -711,21 +744,8 @@ private fun CompressTaskControls(
                         }
                     }
                 },
-                label = { Text(stringResource(R.string.custom_kb_input_label, maxSliderKb)) },
+                labelText = stringResource(R.string.custom_kb_input_label, maxSliderKb),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.surface,
-                    unfocusedContainerColor = colors.surface,
-                    focusedBorderColor = colors.border,
-                    unfocusedBorderColor = colors.border,
-                    focusedTextColor = colors.textPrimary,
-                    unfocusedTextColor = colors.textPrimary,
-                    focusedLabelColor = colors.textPrimary,
-                    unfocusedLabelColor = colors.textSecondary,
-                    cursorColor = colors.coral
-                ),
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -932,23 +952,10 @@ private fun StampTaskControls(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         StampSlamPreview(stampText = stampText)
 
-        OutlinedTextField(
+        MeldOutlinedTextField(
             value = stampText,
             onValueChange = onUpdateStampText,
-            label = { Text(stringResource(R.string.watermark_input_label)) },
-            singleLine = true,
-            shape = RoundedCornerShape(18.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = colors.surface,
-                unfocusedContainerColor = colors.surface,
-                focusedBorderColor = colors.border,
-                unfocusedBorderColor = colors.border,
-                focusedTextColor = colors.textPrimary,
-                unfocusedTextColor = colors.textPrimary,
-                focusedLabelColor = colors.textPrimary,
-                unfocusedLabelColor = colors.textSecondary,
-                cursorColor = colors.coral
-            ),
+            labelText = stringResource(R.string.watermark_input_label),
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -1005,6 +1012,7 @@ private fun ResizeTaskControls(
                     value = percent.coerceIn(25, 200),
                     minValue = 25,
                     maxValue = 200,
+                    valueLabel = stringResource(R.string.percent_value, percent.coerceIn(25, 200)),
                     onValueChange = onUpdatePercent
                 )
                 Row(
@@ -1033,6 +1041,11 @@ private fun ResizeTaskControls(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .toggleable(
+                        value = addFrame,
+                        role = Role.Switch,
+                        onValueChange = onToggleFrame
+                    )
                     .padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1055,7 +1068,7 @@ private fun ResizeTaskControls(
                 }
                 Switch(
                     checked = addFrame,
-                    onCheckedChange = onToggleFrame,
+                    onCheckedChange = null,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = colors.inkOnAccent,
                         checkedTrackColor = colors.coral,
@@ -1107,6 +1120,7 @@ private fun RemoveBgTaskControls(
                 value = tolerance.coerceIn(15, 95),
                 minValue = 15,
                 maxValue = 95,
+                valueLabel = "${tolerance.coerceIn(15, 95)}",
                 onValueChange = onUpdateTolerance
             )
         }
@@ -1122,23 +1136,10 @@ private fun QrTaskControls(
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         QrMatrixStage(payload = payload)
 
-        OutlinedTextField(
+        MeldOutlinedTextField(
             value = payload,
             onValueChange = onUpdatePayload,
-            label = { Text(stringResource(R.string.qr_payload_label)) },
-            singleLine = true,
-            shape = RoundedCornerShape(18.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = colors.surface,
-                unfocusedContainerColor = colors.surface,
-                focusedBorderColor = colors.border,
-                unfocusedBorderColor = colors.border,
-                focusedTextColor = colors.textPrimary,
-                unfocusedTextColor = colors.textPrimary,
-                focusedLabelColor = colors.textPrimary,
-                unfocusedLabelColor = colors.textSecondary,
-                cursorColor = colors.coral
-            ),
+            labelText = stringResource(R.string.qr_payload_label),
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -1467,7 +1468,7 @@ private fun BatchQueueTaskControls(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TactileCircleIconButton(
@@ -1655,7 +1656,10 @@ private fun InfoStatusBanner(message: String) {
 }
 
 @Composable
-private fun ErrorShakeBanner(message: String) {
+private fun ErrorShakeBanner(
+    message: String,
+    onDismiss: (() -> Unit)? = null
+) {
     val colors = meldColors
     val reduceMotion = rememberReduceMotion()
     val density = LocalDensity.current
@@ -1678,6 +1682,7 @@ private fun ErrorShakeBanner(message: String) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Assertive }
             .graphicsLayer {
                 translationX = with(density) { shakeOffset.value.dp.toPx() }
             },
@@ -1717,6 +1722,15 @@ private fun ErrorShakeBanner(message: String) {
                 color = colors.textPrimary,
                 modifier = Modifier.weight(1f)
             )
+            if (onDismiss != null) {
+                TactileCircleIconButton(
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.cd_dismiss),
+                    onClick = onDismiss,
+                    backgroundColor = colors.surface,
+                    size = 30.dp
+                )
+            }
         }
     }
 }
