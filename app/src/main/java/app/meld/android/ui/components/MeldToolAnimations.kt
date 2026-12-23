@@ -52,7 +52,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -126,11 +130,14 @@ private val RightHalfClip = GenericShape { size, _ ->
 
 /**
  * Driven 0f..1f cycle that resets cleanly whenever `replayKey` is bumped (tap-to-replay!).
+ * Exposes a [State] so stage modifiers can read `.value` inside Draw/Layer/Layout lambdas
+ * without triggering per-frame recompositions across static siblings.
  */
 @Composable
-private fun rememberLoopPhase(durationMs: Int = 3200, replayKey: Int = 0): Float {
+private fun rememberLoopPhaseState(durationMs: Int = 3200, replayKey: Int = 0): State<Float> {
     val reduceMotion = rememberReduceMotion()
-    if (reduceMotion) return 0.56f
+    val staticPhase = remember { mutableFloatStateOf(0.56f) }
+    if (reduceMotion) return staticPhase
     val anim = remember(replayKey, durationMs) { Animatable(0f) }
     LaunchedEffect(replayKey, durationMs) {
         while (true) {
@@ -141,7 +148,7 @@ private fun rememberLoopPhase(durationMs: Int = 3200, replayKey: Int = 0): Float
             )
         }
     }
-    return anim.value
+    return anim.asState()
 }
 
 /**
@@ -395,56 +402,53 @@ fun CompressPlatesStage(
     modifier: Modifier = Modifier
 ) {
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(3200, replay)
+    val phaseState = rememberLoopPhaseState(3200, replay)
     val reduceMotion = rememberReduceMotion()
-    val density = LocalDensity.current
 
     val ratio = (targetKb * 1024f / max(1024f, sourceBytes.toFloat())).coerceIn(0.18f, 0.96f)
     val settledScaleX = lerp(0.56f, 0.80f, (ratio - 0.18f) / 0.78f)
     val squashDipScaleX = (settledScaleX - 0.06f).coerceAtLeast(0.48f)
 
     // Keyframe matching ToolMotion.dc.html: 0..25% open -> 25..40% slam in -> 40..46% settle -> 85..100% release
-    val plateNorm = when {
+    fun plateNorm(p: Float): Float = when {
         reduceMotion -> 1f
-        phase < 0.24f -> 0f
-        phase < 0.42f -> easeTravel(phase, 0.24f, 0.42f)
-        phase < 0.85f -> 1f
-        else -> 1f - easeTravel(phase, 0.85f, 0.99f)
+        p < 0.24f -> 0f
+        p < 0.42f -> easeTravel(p, 0.24f, 0.42f)
+        p < 0.85f -> 1f
+        else -> 1f - easeTravel(p, 0.85f, 0.99f)
     }
-    val sheetScaleX = when {
+
+    fun sheetScaleX(p: Float): Float = when {
         reduceMotion -> settledScaleX
-        phase < 0.24f -> 1f
-        phase < 0.40f -> lerp(1f, squashDipScaleX, easeTravel(phase, 0.24f, 0.40f))
-        phase < 0.48f -> lerp(squashDipScaleX, settledScaleX, easeOutSeg(phase, 0.40f, 0.48f))
-        phase < 0.85f -> settledScaleX
-        else -> lerp(settledScaleX, 1f, easeTravel(phase, 0.85f, 0.99f))
+        p < 0.24f -> 1f
+        p < 0.40f -> lerp(1f, squashDipScaleX, easeTravel(p, 0.24f, 0.40f))
+        p < 0.48f -> lerp(squashDipScaleX, settledScaleX, easeOutSeg(p, 0.40f, 0.48f))
+        p < 0.85f -> settledScaleX
+        else -> lerp(settledScaleX, 1f, easeTravel(p, 0.85f, 0.99f))
     }
-    val sheetScaleY = when {
+
+    fun sheetScaleY(p: Float): Float = when {
         reduceMotion -> 1.04f
-        phase < 0.24f -> 1f
-        phase < 0.40f -> lerp(1f, 1.09f, easeTravel(phase, 0.24f, 0.40f))
-        phase < 0.48f -> lerp(1.09f, 1.04f, easeOutSeg(phase, 0.40f, 0.48f))
-        phase < 0.85f -> 1.04f
-        else -> lerp(1.04f, 1f, easeTravel(phase, 0.85f, 0.99f))
-    }
-    val pillSwap = when {
-        reduceMotion -> 1f
-        phase < 0.32f -> 0f
-        phase < 0.40f -> easeOutSeg(phase, 0.32f, 0.40f)
-        phase < 0.88f -> 1f
-        else -> 1f - easeOutSeg(phase, 0.88f, 0.96f)
+        p < 0.24f -> 1f
+        p < 0.40f -> lerp(1f, 1.09f, easeTravel(p, 0.24f, 0.40f))
+        p < 0.48f -> lerp(1.09f, 1.04f, easeOutSeg(p, 0.40f, 0.48f))
+        p < 0.85f -> 1.04f
+        else -> lerp(1.04f, 1f, easeTravel(p, 0.85f, 0.99f))
     }
 
     val colors = meldColors
     MeldStageViewport(modifier = modifier, height = 152.dp, onTapReplay = { replay++ }) {
         // Center-anchored plates track exact edge of the squeezed 58dp sheet
-        val sheetHalfW = 29.dp * sheetScaleX
-        val outerGap = lerp(46f, 6f, plateNorm).dp
-
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
-                .offset(x = -(sheetHalfW + outerGap + 4.dp), y = (-10).dp)
+                .graphicsLayer {
+                    val p = phaseState.value
+                    val sheetHalfW = 29.dp.toPx() * sheetScaleX(p)
+                    val outerGap = lerp(46f, 6f, plateNorm(p)).dp.toPx()
+                    translationX = -(sheetHalfW + outerGap + 4.dp.toPx())
+                    translationY = (-10).dp.toPx()
+                }
                 .width(8.dp)
                 .height(84.dp)
                 .clip(RoundedCornerShape(4.dp))
@@ -454,7 +458,13 @@ fun CompressPlatesStage(
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
-                .offset(x = (sheetHalfW + outerGap + 4.dp), y = (-10).dp)
+                .graphicsLayer {
+                    val p = phaseState.value
+                    val sheetHalfW = 29.dp.toPx() * sheetScaleX(p)
+                    val outerGap = lerp(46f, 6f, plateNorm(p)).dp.toPx()
+                    translationX = sheetHalfW + outerGap + 4.dp.toPx()
+                    translationY = (-10).dp.toPx()
+                }
                 .width(8.dp)
                 .height(84.dp)
                 .clip(RoundedCornerShape(4.dp))
@@ -466,58 +476,90 @@ fun CompressPlatesStage(
                 .align(Alignment.Center)
                 .offset(y = (-10).dp)
                 .graphicsLayer {
-                    scaleX = sheetScaleX
-                    scaleY = sheetScaleY
+                    val p = phaseState.value
+                    scaleX = sheetScaleX(p)
+                    scaleY = sheetScaleY(p)
                 }
         )
 
         // Swapping pills at bottom (sequential fade so before/after labels never overlap at any scale)
-        Box(
+        CompressPillSwap(
+            phaseState = phaseState,
+            reduceMotion = reduceMotion,
+            sourceBytes = sourceBytes,
+            targetKb = targetKb,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 10.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (pillSwap < 0.5f) {
-                val t = 1f - (pillSwap * 2f).coerceIn(0f, 1f)
-                Surface(
-                    modifier = Modifier.graphicsLayer {
-                        alpha = t
-                        val s = 0.94f + 0.06f * t
-                        scaleX = s
-                        scaleY = s
-                    },
-                    shape = CircleShape,
-                    color = colors.surface,
-                    border = BorderStroke(1.6.dp, colors.border)
-                ) {
-                    Text(
-                        text = SelectedFileInfo.formatByteCount(sourceBytes),
-                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
-                        color = colors.textPrimary,
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 3.dp)
-                    )
-                }
-            } else {
-                val t = ((pillSwap - 0.5f) * 2f).coerceIn(0f, 1f)
-                Surface(
-                    modifier = Modifier.graphicsLayer {
-                        alpha = t
-                        val s = 0.92f + 0.08f * t
-                        scaleX = s
-                        scaleY = s
-                    },
-                    shape = CircleShape,
-                    color = colors.mint,
-                    border = BorderStroke(1.6.dp, colors.border)
-                ) {
-                    Text(
-                        text = stringResource(R.string.kb_value_format, targetKb),
-                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
-                        color = colors.inkOnAccent,
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 3.dp)
-                    )
-                }
+                .padding(bottom = 10.dp)
+        )
+    }
+}
+
+private fun compressPillSwap(p: Float, reduceMotion: Boolean): Float = when {
+    reduceMotion -> 1f
+    p < 0.32f -> 0f
+    p < 0.40f -> easeOutSeg(p, 0.32f, 0.40f)
+    p < 0.88f -> 1f
+    else -> 1f - easeOutSeg(p, 0.88f, 0.96f)
+}
+
+@Composable
+private fun CompressPillSwap(
+    phaseState: State<Float>,
+    reduceMotion: Boolean,
+    sourceBytes: Long,
+    targetKb: Int,
+    modifier: Modifier = Modifier
+) {
+    val colors = meldColors
+    val showTargetPill by remember(reduceMotion) {
+        derivedStateOf { compressPillSwap(phaseState.value, reduceMotion) >= 0.5f }
+    }
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        if (!showTargetPill) {
+            Surface(
+                modifier = Modifier.graphicsLayer {
+                    val swap = compressPillSwap(phaseState.value, reduceMotion)
+                    val t = 1f - (swap * 2f).coerceIn(0f, 1f)
+                    alpha = t
+                    val s = 0.94f + 0.06f * t
+                    scaleX = s
+                    scaleY = s
+                },
+                shape = CircleShape,
+                color = colors.surface,
+                border = BorderStroke(1.6.dp, colors.border)
+            ) {
+                Text(
+                    text = SelectedFileInfo.formatByteCount(sourceBytes),
+                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
+                    color = colors.textPrimary,
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 3.dp)
+                )
+            }
+        } else {
+            Surface(
+                modifier = Modifier.graphicsLayer {
+                    val swap = compressPillSwap(phaseState.value, reduceMotion)
+                    val t = ((swap - 0.5f) * 2f).coerceIn(0f, 1f)
+                    alpha = t
+                    val s = 0.92f + 0.08f * t
+                    scaleX = s
+                    scaleY = s
+                },
+                shape = CircleShape,
+                color = colors.mint,
+                border = BorderStroke(1.6.dp, colors.border)
+            ) {
+                Text(
+                    text = stringResource(R.string.kb_value_format, targetKb),
+                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
+                    color = colors.inkOnAccent,
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 3.dp)
+                )
             }
         }
     }
@@ -536,8 +578,7 @@ fun AnimatedHandoutDiagram(
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
     val reduceMotion = rememberReduceMotion()
-    val phase = rememberLoopPhase(3200, replay)
-    val density = LocalDensity.current
+    val phaseState = rememberLoopPhaseState(3200, replay)
 
     TactileCard(
         backgroundColor = colors.surface,
@@ -547,7 +588,6 @@ fun AnimatedHandoutDiagram(
             .fillMaxWidth()
             .height(175.dp)
     ) {
-        val outT = if (reduceMotion) 0f else easeTravel(phase, 0.88f, 0.98f)
         if (pagesPerSheet <= 3) {
             val rows = pagesPerSheet.coerceIn(2, 3)
             Column(
@@ -558,11 +598,6 @@ fun AnimatedHandoutDiagram(
             ) {
                 for (r in 0 until rows) {
                     val start = 0.06f + r * 0.10f
-                    val dropPop = if (reduceMotion) 1f else easePop(phase, start, start + 0.15f)
-                    val dropVis = if (reduceMotion) 1f else (seg(phase, start, start + 0.10f) * (1f - outT))
-                    val dropY = with(density) { (-30.dp.toPx()) * (1f - dropPop) * (1f - outT) + (-24.dp.toPx() * outT) }
-                    val lineDraw = if (reduceMotion) 1f else (easeTravel(phase, start + 0.10f, start + 0.25f) * (1f - outT))
-
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -575,8 +610,12 @@ fun AnimatedHandoutDiagram(
                                 .weight(0.44f)
                                 .fillMaxHeight()
                                 .graphicsLayer {
+                                    val p = phaseState.value
+                                    val outT = if (reduceMotion) 0f else easeTravel(p, 0.88f, 0.98f)
+                                    val dropPop = if (reduceMotion) 1f else easePop(p, start, start + 0.15f)
+                                    val dropVis = if (reduceMotion) 1f else (seg(p, start, start + 0.10f) * (1f - outT))
                                     alpha = dropVis.coerceIn(0f, 1f)
-                                    translationY = dropY
+                                    translationY = (-30.dp.toPx()) * (1f - dropPop) * (1f - outT) + (-24.dp.toPx() * outT)
                                 },
                             shape = RoundedCornerShape(6.dp),
                             color = colors.warmSurface,
@@ -595,6 +634,9 @@ fun AnimatedHandoutDiagram(
                                 .weight(0.56f)
                                 .fillMaxHeight()
                                 .graphicsLayer {
+                                    val p = phaseState.value
+                                    val outT = if (reduceMotion) 0f else easeTravel(p, 0.88f, 0.98f)
+                                    val lineDraw = if (reduceMotion) 1f else (easeTravel(p, start + 0.10f, start + 0.25f) * (1f - outT))
                                     transformOrigin = TransformOrigin(0f, 0.5f)
                                     scaleX = lineDraw.coerceAtLeast(0.005f)
                                     alpha = lineDraw.coerceIn(0f, 1f)
@@ -630,15 +672,17 @@ fun AnimatedHandoutDiagram(
                         for (c in 0..1) {
                             val idx = r * 2 + c
                             val start = 0.05f + idx * 0.08f
-                            val dropPop = if (reduceMotion) 1f else easePop(phase, start, start + 0.14f)
-                            val vis = if (reduceMotion) 1f else (seg(phase, start, start + 0.09f) * (1f - outT))
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
                                     .graphicsLayer {
+                                        val p = phaseState.value
+                                        val outT = if (reduceMotion) 0f else easeTravel(p, 0.88f, 0.98f)
+                                        val dropPop = if (reduceMotion) 1f else easePop(p, start, start + 0.14f)
+                                        val vis = if (reduceMotion) 1f else (seg(p, start, start + 0.09f) * (1f - outT))
                                         alpha = vis.coerceIn(0f, 1f)
-                                        translationY = with(density) { (-20.dp.toPx()) * (1f - dropPop) }
+                                        translationY = (-20.dp.toPx()) * (1f - dropPop)
                                     },
                                 shape = RoundedCornerShape(6.dp),
                                 color = colors.warmSurface,
@@ -678,17 +722,14 @@ fun SplitPageSpreadStage(
     val pageCount = totalPages.coerceAtLeast(1)
     var replay by remember { mutableIntStateOf(0) }
     val reduceMotion = rememberReduceMotion()
-    val phase = rememberLoopPhase(3200, replay)
-    val density = LocalDensity.current
+    val phaseState = rememberLoopPhaseState(3200, replay)
 
-    val cutDraw = if (reduceMotion) 1f else easeTravel(phase, 0.10f, 0.34f)
-    val cutFade = if (reduceMotion) 0f else seg(phase, 0.38f, 0.46f)
-    val apart = when {
+    fun apart(p: Float): Float = when {
         reduceMotion -> 0.85f
-        phase < 0.36f -> 0f
-        phase < 0.56f -> easeTravel(phase, 0.36f, 0.56f)
-        phase < 0.84f -> 1f
-        else -> 1f - easeTravel(phase, 0.84f, 0.98f)
+        p < 0.36f -> 0f
+        p < 0.56f -> easeTravel(p, 0.36f, 0.56f)
+        p < 0.84f -> 1f
+        else -> 1f - easeTravel(p, 0.84f, 0.98f)
     }
 
     val colors = meldColors
@@ -699,8 +740,6 @@ fun SplitPageSpreadStage(
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             MeldStageViewport(height = 132.dp, onTapReplay = { replay++ }) {
-                val slidePx = with(density) { 21.dp.toPx() * apart }
-
                 // Left clipped half of the SAME sheet (`sL`)
                 MiniSheetGlyph(
                     width = 64.dp,
@@ -708,8 +747,9 @@ fun SplitPageSpreadStage(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .graphicsLayer {
-                            translationX = -slidePx
-                            rotationZ = -8f * apart
+                            val a = apart(phaseState.value)
+                            translationX = -21.dp.toPx() * a
+                            rotationZ = -8f * a
                         }
                         .clip(LeftHalfClip)
                 )
@@ -721,15 +761,19 @@ fun SplitPageSpreadStage(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .graphicsLayer {
-                            translationX = slidePx
-                            rotationZ = 8f * apart
+                            val a = apart(phaseState.value)
+                            translationX = 21.dp.toPx() * a
+                            rotationZ = 8f * a
                         }
                         .clip(RightHalfClip)
                 )
 
                 // Top-to-bottom dashed coral-red cut seam (`cut`)
-                val dashPx = with(density) { 5.dp.toPx() }
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    val p = phaseState.value
+                    val cutDraw = if (reduceMotion) 1f else easeTravel(p, 0.10f, 0.34f)
+                    val cutFade = if (reduceMotion) 0f else seg(p, 0.38f, 0.46f)
+                    val dashPx = 5.dp.toPx()
                     val x = size.width / 2f
                     val topY = 16.dp.toPx()
                     val fullLen = size.height - 32.dp.toPx()
@@ -854,28 +898,7 @@ fun StampSlamPreview(
 ) {
     var replay by remember { mutableIntStateOf(0) }
     val reduceMotion = rememberReduceMotion()
-    val phase = rememberLoopPhase(3200, replay)
-    val density = LocalDensity.current
-
-    val fadeOutEnd = if (reduceMotion) 0f else easeOutSeg(phase, 0.90f, 0.98f)
-    val slamT = if (reduceMotion) 1f else easePop(phase, 0.16f, 0.34f)
-    val stampAlpha = if (reduceMotion) 1f else (seg(phase, 0.16f, 0.23f) * (1f - fadeOutEnd))
-    val stampScale = if (reduceMotion) 1f else lerp(2.45f, 1.0f, slamT)
-
-    // 4-step damped impact shake (`shk`: 29%..37%)
-    val shakeX = if (!reduceMotion && phase in 0.28f..0.37f) {
-        val step = ((phase - 0.28f) / 0.022f).toInt()
-        when (step) {
-            0 -> 3.5f
-            1 -> -3.5f
-            2 -> 2.0f
-            else -> -1.5f
-        }
-    } else 0f
-    val shakeY = if (!reduceMotion && phase in 0.28f..0.37f) shakeX * 0.65f else 0f
-
-    val lockPop = if (reduceMotion) 1f else easePop(phase, 0.48f, 0.62f)
-    val lockAlpha = if (reduceMotion) 1f else (seg(phase, 0.48f, 0.54f) * (1f - fadeOutEnd))
+    val phaseState = rememberLoopPhaseState(3200, replay)
 
     val colors = meldColors
     TactileCard(
@@ -893,8 +916,19 @@ fun StampSlamPreview(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            translationX = with(density) { shakeX.dp.toPx() }
-                            translationY = with(density) { shakeY.dp.toPx() }
+                            val p = phaseState.value
+                            val shakeX = if (!reduceMotion && p in 0.28f..0.37f) {
+                                val step = ((p - 0.28f) / 0.022f).toInt()
+                                when (step) {
+                                    0 -> 3.5f
+                                    1 -> -3.5f
+                                    2 -> 2.0f
+                                    else -> -1.5f
+                                }
+                            } else 0f
+                            val shakeY = if (!reduceMotion && p in 0.28f..0.37f) shakeX * 0.65f else 0f
+                            translationX = shakeX.dp.toPx()
+                            translationY = shakeY.dp.toPx()
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -902,6 +936,11 @@ fun StampSlamPreview(
 
                     Surface(
                         modifier = Modifier.graphicsLayer {
+                            val p = phaseState.value
+                            val fadeOutEnd = if (reduceMotion) 0f else easeOutSeg(p, 0.90f, 0.98f)
+                            val slamT = if (reduceMotion) 1f else easePop(p, 0.16f, 0.34f)
+                            val stampAlpha = if (reduceMotion) 1f else (seg(p, 0.16f, 0.23f) * (1f - fadeOutEnd))
+                            val stampScale = if (reduceMotion) 1f else lerp(2.45f, 1.0f, slamT)
                             scaleX = stampScale
                             scaleY = stampScale
                             rotationZ = -18f
@@ -929,6 +968,10 @@ fun StampSlamPreview(
                             .offset(x = 34.dp, y = (-38).dp)
                             .size(34.dp)
                             .graphicsLayer {
+                                val p = phaseState.value
+                                val fadeOutEnd = if (reduceMotion) 0f else easeOutSeg(p, 0.90f, 0.98f)
+                                val lockPop = if (reduceMotion) 1f else easePop(p, 0.48f, 0.62f)
+                                val lockAlpha = if (reduceMotion) 1f else (seg(p, 0.48f, 0.54f) * (1f - fadeOutEnd))
                                 val s = 0.88f + 0.12f * lockPop
                                 scaleX = s
                                 scaleY = s
@@ -961,7 +1004,7 @@ fun RemoveBgCurtainStage(
 ) {
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(2800, replay)
+    val phaseState = rememberLoopPhaseState(2800, replay)
     val reduceMotion = rememberReduceMotion()
     val targetSweep = ((tolerance - 15) / 80f).coerceIn(0.22f, 0.95f)
     val animatedSweep by animateFloatAsState(
@@ -969,7 +1012,6 @@ fun RemoveBgCurtainStage(
         animationSpec = tween(durationMillis = MeldMotion.UI_MS, easing = MeldMotion.EaseOut),
         label = "curtainSweep"
     )
-    val breathe = if (reduceMotion) 1f else 0.96f + 0.04f * sin(phase * 2f * PI.toFloat())
 
     MeldStageViewport(
         modifier = modifier,
@@ -1006,6 +1048,7 @@ fun RemoveBgCurtainStage(
                 .align(Alignment.Center)
                 .size(56.dp)
                 .graphicsLayer {
+                    val breathe = if (reduceMotion) 1f else 0.96f + 0.04f * sin(phaseState.value * 2f * PI.toFloat())
                     scaleX = breathe
                     scaleY = breathe
                 },
@@ -1101,7 +1144,7 @@ fun QrMatrixStage(
     val reduceMotion = rememberReduceMotion()
     val reveal = remember(payload) { Animatable(if (reduceMotion) 1f else 0.15f) }
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(2600, replay)
+    val phaseState = rememberLoopPhaseState(2600, replay)
 
     LaunchedEffect(payload, reduceMotion, replay) {
         if (reduceMotion) {
@@ -1134,6 +1177,7 @@ fun QrMatrixStage(
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Canvas(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+                        val phase = phaseState.value
                         val cell = size.width / 21f
                         val sweep = reveal.value
                         val pulseScale = if (reduceMotion) 1f else 0.92f + 0.08f * sin(phase * 2f * PI.toFloat())
@@ -1246,11 +1290,8 @@ fun SpecializedToolShowcaseCard(
 internal fun RedactSweepStage() {
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(3200, replay)
+    val phaseState = rememberLoopPhaseState(3200, replay)
     val reduceMotion = rememberReduceMotion()
-    val reset = if (reduceMotion) 0f else easeTravel(phase, 0.88f, 0.98f)
-    val b1 = if (reduceMotion) 1f else easeTravel(phase, 0.15f, 0.30f) * (1f - reset)
-    val b2 = if (reduceMotion) 1f else easeTravel(phase, 0.27f, 0.42f) * (1f - reset)
 
     MeldStageViewport(height = 152.dp, onTapReplay = { replay++ }) {
         Surface(
@@ -1281,7 +1322,7 @@ internal fun RedactSweepStage() {
                         .background(colors.paperLine)
                 )
                 // Sensitive lines 2 & 3 get whipped black by blackout bars
-                listOf(b1, b2).forEach { sweep ->
+                listOf(0.15f to 0.30f, 0.27f to 0.42f).forEach { (start, end) ->
                     Box(modifier = Modifier.fillMaxWidth().height(9.dp)) {
                         Box(
                             modifier = Modifier
@@ -1295,6 +1336,9 @@ internal fun RedactSweepStage() {
                                 .fillMaxWidth(0.96f)
                                 .fillMaxHeight()
                                 .graphicsLayer {
+                                    val p = phaseState.value
+                                    val reset = if (reduceMotion) 0f else easeTravel(p, 0.88f, 0.98f)
+                                    val sweep = if (reduceMotion) 1f else easeTravel(p, start, end) * (1f - reset)
                                     transformOrigin = TransformOrigin(0f, 0.5f)
                                     scaleX = sweep.coerceAtLeast(0.001f)
                                 }
@@ -1324,13 +1368,9 @@ internal fun RedactSweepStage() {
 private fun SanitizeScanStage(isExif: Boolean) {
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(3200, replay)
+    val phaseState = rememberLoopPhaseState(3200, replay)
     val reduceMotion = rememberReduceMotion()
     val labels = if (isExif) listOf("camera", "gps", "exif") else listOf("author", "producer", "xmp")
-    val density = LocalDensity.current
-
-    val scanSweep = if (reduceMotion) 0.55f else easeTravel(phase, 0.14f, 0.46f)
-    val scanVisible = if (reduceMotion) true else phase in 0.14f..0.50f
 
     MeldStageViewport(height = 156.dp, onTapReplay = { replay++ }) {
         if (isExif) {
@@ -1343,33 +1383,37 @@ private fun SanitizeScanStage(isExif: Boolean) {
             )
         }
 
-        if (scanVisible) {
-            val topOff = with(density) { (18.dp.toPx() + 108.dp.toPx() * scanSweep).roundToInt() }
-            Column(
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset {
+                    val p = phaseState.value
+                    val scanSweep = if (reduceMotion) 0.55f else easeTravel(p, 0.14f, 0.46f)
+                    IntOffset(0, (8.dp.toPx() + 108.dp.toPx() * scanSweep).roundToInt())
+                }
+                .graphicsLayer {
+                    alpha = if (reduceMotion || phaseState.value in 0.14f..0.50f) 1f else 0f
+                }
+                .width(96.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset { IntOffset(0, topOff - with(density) { 10.dp.toPx().roundToInt() }) }
-                    .width(96.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, colors.coral.copy(alpha = 0.28f))
-                            )
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, colors.coral.copy(alpha = 0.28f))
                         )
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(CircleShape)
-                        .background(colors.coral)
-                )
-            }
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(colors.coral)
+            )
         }
 
         val tagConfigs = listOf(
@@ -1379,9 +1423,6 @@ private fun SanitizeScanStage(isExif: Boolean) {
         )
         labels.forEachIndexed { idx, label ->
             val start = 0.46f + idx * 0.05f
-            val away = if (reduceMotion) 0.4f else easeTravel(phase, start, start + 0.24f)
-            val reenter = if (reduceMotion) 1f else easeOutSeg(phase, 0.90f, 0.99f)
-            val visAlpha = if (reduceMotion) 0.7f else if (phase < 0.88f) (1f - away) else reenter
             val (align, vec, rot) = tagConfigs[idx]
             val padMod = when (idx) {
                 0 -> Modifier.padding(start = 28.dp, top = 28.dp)
@@ -1393,8 +1434,12 @@ private fun SanitizeScanStage(isExif: Boolean) {
                     .align(align)
                     .then(padMod)
                     .graphicsLayer {
-                        translationX = with(density) { vec.x.dp.toPx() * away * (1f - reenter) }
-                        translationY = with(density) { vec.y.dp.toPx() * away * (1f - reenter) }
+                        val p = phaseState.value
+                        val away = if (reduceMotion) 0.4f else easeTravel(p, start, start + 0.24f)
+                        val reenter = if (reduceMotion) 1f else easeOutSeg(p, 0.90f, 0.99f)
+                        val visAlpha = if (reduceMotion) 0.7f else if (p < 0.88f) (1f - away) else reenter
+                        translationX = vec.x.dp.toPx() * away * (1f - reenter)
+                        translationY = vec.y.dp.toPx() * away * (1f - reenter)
                         rotationZ = rot * away * (1f - reenter)
                         alpha = visAlpha.coerceIn(0f, 1f)
                     },
@@ -1424,21 +1469,14 @@ private fun SanitizeScanStage(isExif: Boolean) {
 internal fun MergeBookletStage() {
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(3200, replay)
+    val phaseState = rememberLoopPhaseState(3200, replay)
     val reduceMotion = rememberReduceMotion()
-    val density = LocalDensity.current
 
-    val inT = if (reduceMotion) 1f else easePop(phase, 0.08f, 0.36f)
-    val outT = if (reduceMotion) 0f else easeTravel(phase, 0.82f, 0.97f)
-    val join = inT * (1f - outT)
-    val spineDraw = if (reduceMotion) 1f else (easeTravel(phase, 0.44f, 0.56f) * (1f - outT))
-    val tiltKick = when {
-        reduceMotion -> 1f
-        phase < 0.56f -> 0f
-        phase < 0.65f -> lerp(0f, 1.25f, easeOutSeg(phase, 0.56f, 0.65f))
-        phase < 0.74f -> lerp(1.25f, 1.0f, easeOutSeg(phase, 0.65f, 0.74f))
-        phase < 0.85f -> 1f
-        else -> 1f - easeTravel(phase, 0.85f, 0.96f)
+    fun joinVal(p: Float): Float {
+        if (reduceMotion) return 1f
+        val inT = easePop(p, 0.08f, 0.36f)
+        val outT = easeTravel(p, 0.82f, 0.97f)
+        return inT * (1f - outT)
     }
 
     MeldStageViewport(height = 156.dp, onTapReplay = { replay++ }) {
@@ -1446,6 +1484,15 @@ internal fun MergeBookletStage() {
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    val p = phaseState.value
+                    val tiltKick = when {
+                        reduceMotion -> 1f
+                        p < 0.56f -> 0f
+                        p < 0.65f -> lerp(0f, 1.25f, easeOutSeg(p, 0.56f, 0.65f))
+                        p < 0.74f -> lerp(1.25f, 1.0f, easeOutSeg(p, 0.65f, 0.74f))
+                        p < 0.85f -> 1f
+                        else -> 1f - easeTravel(p, 0.85f, 0.96f)
+                    }
                     rotationZ = -4f * tiltKick
                     val s = 1f + 0.09f * tiltKick
                     scaleX = s
@@ -1455,21 +1502,24 @@ internal fun MergeBookletStage() {
         ) {
             MiniSheetGlyph(
                 modifier = Modifier.graphicsLayer {
-                    translationX = with(density) { lerp(-88f, -5f, join).dp.toPx() }
-                    rotationZ = lerp(-10f, -5f, join)
+                    val j = joinVal(phaseState.value)
+                    translationX = lerp(-88f, -5f, j).dp.toPx()
+                    rotationZ = lerp(-10f, -5f, j)
                 }
             )
             MiniSheetGlyph(
                 modifier = Modifier.graphicsLayer {
-                    translationX = with(density) { lerp(88f, 5f, join).dp.toPx() }
-                    rotationZ = lerp(10f, 5f, join)
+                    val j = joinVal(phaseState.value)
+                    translationX = lerp(88f, 5f, j).dp.toPx()
+                    rotationZ = lerp(10f, 5f, j)
                 },
                 accentHeader = colors.coral
             )
             MiniSheetGlyph(
                 modifier = Modifier.graphicsLayer {
-                    translationY = with(density) { lerp(-32f, 0f, join).dp.toPx() }
-                    alpha = (0.35f + 0.65f * join).coerceIn(0f, 1f)
+                    val j = joinVal(phaseState.value)
+                    translationY = lerp(-32f, 0f, j).dp.toPx()
+                    alpha = (0.35f + 0.65f * j).coerceIn(0f, 1f)
                 }
             )
             // Left binding seam spine (`sp`)
@@ -1479,6 +1529,9 @@ internal fun MergeBookletStage() {
                     .width(5.dp)
                     .height(74.dp)
                     .graphicsLayer {
+                        val p = phaseState.value
+                        val outT = if (reduceMotion) 0f else easeTravel(p, 0.82f, 0.97f)
+                        val spineDraw = if (reduceMotion) 1f else (easeTravel(p, 0.44f, 0.56f) * (1f - outT))
                         transformOrigin = TransformOrigin(0.5f, 0f)
                         scaleY = spineDraw.coerceAtLeast(0.001f)
                         alpha = spineDraw.coerceIn(0f, 1f)
@@ -1498,22 +1551,31 @@ internal fun PolaroidFormatMorphStage(
 ) {
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(3200, replay)
+    val phaseState = rememberLoopPhaseState(3200, replay)
     val reduceMotion = rememberReduceMotion()
-    val reset = if (reduceMotion) 0f else easeTravel(phase, 0.90f, 0.99f)
-    val polaroidIn = if (reduceMotion) 1f else (easePop(phase, 0.30f, 0.44f) * (1f - reset))
-    val sheetVis = if (reduceMotion) 0f else (1f - easeTravel(phase, 0.28f, 0.36f)).coerceAtLeast(reset)
-    val flashAlpha = if (reduceMotion || phase !in 0.25f..0.40f) 0f else sin(((phase - 0.25f) / 0.15f) * PI.toFloat()) * 0.92f
-    val stickerIn = if (reduceMotion) 1f else (easePop(phase, 0.50f, 0.64f) * (1f - reset))
+
+    fun sheetVis(p: Float): Float =
+        if (reduceMotion) 0f else (1f - easeTravel(p, 0.28f, 0.36f)).coerceAtLeast(easeTravel(p, 0.90f, 0.99f))
+
+    fun polaroidIn(p: Float): Float =
+        if (reduceMotion) 1f else (easePop(p, 0.30f, 0.44f) * (1f - easeTravel(p, 0.90f, 0.99f)))
+
+    fun stickerIn(p: Float): Float =
+        if (reduceMotion) 1f else (easePop(p, 0.50f, 0.64f) * (1f - easeTravel(p, 0.90f, 0.99f)))
+
+    val showSheet by remember(reduceMotion) { derivedStateOf { sheetVis(phaseState.value) > 0.02f } }
+    val showPolaroid by remember(reduceMotion) { derivedStateOf { polaroidIn(phaseState.value) > 0.02f } }
+    val showSticker by remember(reduceMotion) { derivedStateOf { stickerIn(phaseState.value) > 0.02f } }
 
     MeldStageViewport(height = 156.dp, onTapReplay = { replay++ }) {
-        if (sheetVis > 0.02f) {
+        if (showSheet) {
             MiniSheetGlyph(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .graphicsLayer {
-                        alpha = sheetVis.coerceIn(0f, 1f)
-                        val sc = 0.85f + 0.15f * sheetVis
+                        val sv = sheetVis(phaseState.value)
+                        alpha = sv.coerceIn(0f, 1f)
+                        val sc = 0.85f + 0.15f * sv
                         scaleX = sc
                         scaleY = sc
                     },
@@ -1521,31 +1583,33 @@ internal fun PolaroidFormatMorphStage(
             )
         }
 
-        if (polaroidIn > 0.02f) {
+        if (showPolaroid) {
             MiniPolaroidGlyph(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .graphicsLayer {
-                        alpha = polaroidIn.coerceIn(0f, 1f)
-                        val sc = 0.72f + 0.28f * polaroidIn
+                        val pi = polaroidIn(phaseState.value)
+                        alpha = pi.coerceIn(0f, 1f)
+                        val sc = 0.72f + 0.28f * pi
                         scaleX = sc
                         scaleY = sc
-                        rotationZ = lerp(-10f, 3f, polaroidIn)
+                        rotationZ = lerp(-10f, 3f, pi)
                     }
             )
         }
 
-        if (stickerIn > 0.02f) {
+        if (showSticker) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .offset(x = 34.dp, y = (-34).dp)
                     .graphicsLayer {
-                        val sc = 0.86f + 0.14f * stickerIn
+                        val si = stickerIn(phaseState.value)
+                        val sc = 0.86f + 0.14f * si
                         scaleX = sc
                         scaleY = sc
                         rotationZ = 8f
-                        alpha = stickerIn.coerceIn(0f, 1f)
+                        alpha = si.coerceIn(0f, 1f)
                     },
                 shape = RoundedCornerShape(8.dp),
                 color = colors.coral,
@@ -1561,13 +1625,19 @@ internal fun PolaroidFormatMorphStage(
             }
         }
 
-        if (flashAlpha > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(colors.paperFill.copy(alpha = flashAlpha))
-            )
-        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = phaseState.value
+                    alpha = if (reduceMotion || p !in 0.25f..0.40f) {
+                        0f
+                    } else {
+                        sin(((p - 0.25f) / 0.15f) * PI.toFloat()) * 0.92f
+                    }
+                }
+                .background(colors.paperFill)
+        )
     }
 }
 
@@ -1576,10 +1646,11 @@ internal fun PolaroidFormatMorphStage(
 private fun PhotoToPdfStackStage(sourceExt: String) {
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(3200, replay)
+    val phaseState = rememberLoopPhaseState(3200, replay)
     val reduceMotion = rememberReduceMotion()
-    val morph = if (reduceMotion) 1f else (easePop(phase, 0.20f, 0.44f) * (1f - easeTravel(phase, 0.86f, 0.98f)))
-    val density = LocalDensity.current
+
+    fun morphVal(p: Float): Float =
+        if (reduceMotion) 1f else (easePop(p, 0.20f, 0.44f) * (1f - easeTravel(p, 0.86f, 0.98f)))
 
     MeldStageViewport(height = 156.dp, onTapReplay = { replay++ }) {
         Row(
@@ -1591,7 +1662,8 @@ private fun PhotoToPdfStackStage(sourceExt: String) {
                 formatBadge = sourceExt.take(4),
                 badgeColor = colors.butter,
                 modifier = Modifier.graphicsLayer {
-                    translationX = with(density) { lerp(0f, -6.dp.toPx(), morph) }
+                    val m = morphVal(phaseState.value)
+                    translationX = lerp(0f, -6.dp.toPx(), m)
                     rotationZ = -4f
                 }
             )
@@ -1601,13 +1673,13 @@ private fun PhotoToPdfStackStage(sourceExt: String) {
                 tint = colors.textPrimary,
                 modifier = Modifier
                     .padding(horizontal = 10.dp)
-                    .graphicsLayer { scaleX = 0.88f + 0.12f * morph }
+                    .graphicsLayer { scaleX = 0.88f + 0.12f * morphVal(phaseState.value) }
             )
             MiniSheetGlyph(
                 width = 66.dp,
                 height = 84.dp,
                 modifier = Modifier.graphicsLayer {
-                    val sc = 0.90f + 0.10f * morph
+                    val sc = 0.90f + 0.10f * morphVal(phaseState.value)
                     scaleX = sc
                     scaleY = sc
                 },
@@ -1627,19 +1699,21 @@ private fun PhotoToPdfStackStage(sourceExt: String) {
 private fun SheetFlipWordStage() {
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(2600, replay)
+    val phaseState = rememberLoopPhaseState(2600, replay)
     val reduceMotion = rememberReduceMotion()
-    val density = LocalDensity.current
 
-    val showWord = if (reduceMotion) true else (phase in 0.34f..0.90f)
-    val rotY = when {
+    val showWord by remember(reduceMotion) {
+        derivedStateOf { reduceMotion || phaseState.value in 0.34f..0.90f }
+    }
+
+    fun rotY(p: Float): Float = when {
         reduceMotion -> 0f
-        phase < 0.14f -> 0f
-        phase < 0.34f -> lerp(0f, 90f, easeTravel(phase, 0.14f, 0.34f))
-        phase < 0.54f -> lerp(-90f, 0f, easePop(phase, 0.34f, 0.54f))
-        phase < 0.84f -> 0f
-        phase < 0.92f -> lerp(0f, 90f, easeTravel(phase, 0.84f, 0.92f))
-        else -> lerp(-90f, 0f, easeOutSeg(phase, 0.92f, 1.0f))
+        p < 0.14f -> 0f
+        p < 0.34f -> lerp(0f, 90f, easeTravel(p, 0.14f, 0.34f))
+        p < 0.54f -> lerp(-90f, 0f, easePop(p, 0.34f, 0.54f))
+        p < 0.84f -> 0f
+        p < 0.92f -> lerp(0f, 90f, easeTravel(p, 0.84f, 0.92f))
+        else -> lerp(-90f, 0f, easeOutSeg(p, 0.92f, 1.0f))
     }
 
     MeldStageViewport(height = 156.dp, onTapReplay = { replay++ }) {
@@ -1650,8 +1724,8 @@ private fun SheetFlipWordStage() {
                 modifier = Modifier
                     .align(Alignment.Center)
                     .graphicsLayer {
-                        cameraDistance = 12f * density.density
-                        rotationY = rotY
+                        cameraDistance = 12f * density
+                        rotationY = rotY(phaseState.value)
                     },
                 badgeText = "PDF",
                 badgeColor = colors.coral
@@ -1662,8 +1736,8 @@ private fun SheetFlipWordStage() {
                     .align(Alignment.Center)
                     .size(width = 76.dp, height = 98.dp)
                     .graphicsLayer {
-                        cameraDistance = 12f * density.density
-                        rotationY = rotY
+                        cameraDistance = 12f * density
+                        rotationY = rotY(phaseState.value)
                     },
                 shape = RoundedCornerShape(10.dp),
                 color = colors.stageWordBlue,
@@ -1690,9 +1764,8 @@ private fun SheetToCodeTerminalStage(
 ) {
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(3200, replay)
+    val phaseState = rememberLoopPhaseState(3200, replay)
     val reduceMotion = rememberReduceMotion()
-    val reset = if (reduceMotion) 0f else easeTravel(phase, 0.88f, 0.98f)
     val lineFracs = listOf(0.62f, 0.86f, 0.50f, 0.76f)
     val lineColors = listOf(colors.stageLimeCode, colors.periwinkle, colors.stagePinkCode, colors.mint)
 
@@ -1726,12 +1799,14 @@ private fun SheetToCodeTerminalStage(
                     ) {
                         lineFracs.forEachIndexed { idx, w ->
                             val start = 0.08f + idx * 0.08f
-                            val draw = if (reduceMotion) 1f else (easeTravel(phase, start, start + 0.14f) * (1f - reset))
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(w)
                                     .height(5.dp)
                                     .graphicsLayer {
+                                        val p = phaseState.value
+                                        val reset = if (reduceMotion) 0f else easeTravel(p, 0.88f, 0.98f)
+                                        val draw = if (reduceMotion) 1f else (easeTravel(p, start, start + 0.14f) * (1f - reset))
                                         transformOrigin = TransformOrigin(0f, 0.5f)
                                         scaleX = draw.coerceAtLeast(0.005f)
                                     }
@@ -1759,14 +1834,12 @@ private fun SheetToCodeTerminalStage(
 internal fun CollageGridAssembleStage() {
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(3200, replay)
+    val phaseState = rememberLoopPhaseState(3200, replay)
     val reduceMotion = rememberReduceMotion()
-    val snap = if (reduceMotion) 1f else (easePop(phase, 0.12f, 0.40f) * (1f - easeTravel(phase, 0.86f, 0.98f)))
     val tileColors = listOf(colors.butter, colors.mint, colors.periwinkle, colors.peach)
     val tilts = listOf(-12f, 10f, 11f, -9f)
     val spreadX = listOf(-16f, 16f, -16f, 16f)
     val spreadY = listOf(-12f, -12f, 12f, 12f)
-    val density = LocalDensity.current
 
     MeldStageViewport(height = 156.dp, onTapReplay = { replay++ }) {
         Column(
@@ -1787,8 +1860,10 @@ internal fun CollageGridAssembleStage() {
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .graphicsLayer {
-                                    translationX = with(density) { lerp(spreadX[idx], 0f, snap).dp.toPx() }
-                                    translationY = with(density) { lerp(spreadY[idx], 0f, snap).dp.toPx() }
+                                    val p = phaseState.value
+                                    val snap = if (reduceMotion) 1f else (easePop(p, 0.12f, 0.40f) * (1f - easeTravel(p, 0.86f, 0.98f)))
+                                    translationX = lerp(spreadX[idx], 0f, snap).dp.toPx()
+                                    translationY = lerp(spreadY[idx], 0f, snap).dp.toPx()
                                     rotationZ = lerp(tilts[idx], 0f, snap)
                                     val sc = lerp(0.84f, 1.0f, snap)
                                     scaleX = sc
@@ -1820,7 +1895,7 @@ internal fun CollageGridAssembleStage() {
 private fun AudioWaveformStage() {
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(1800, replay)
+    val phaseState = rememberLoopPhaseState(1800, replay)
     val reduceMotion = rememberReduceMotion()
 
     MeldStageViewport(height = 152.dp, backgroundColor = colors.terminalBg, onTapReplay = { replay++ }) {
@@ -1840,6 +1915,7 @@ private fun AudioWaveformStage() {
                     .fillMaxWidth()
                     .height(68.dp)
             ) {
+                val phase = phaseState.value
                 val count = 18
                 val gap = 4.dp.toPx()
                 val barW = (size.width - gap * (count - 1)) / count
@@ -1877,10 +1953,8 @@ private fun AudioWaveformStage() {
 private fun SpeedRaceStage() {
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(2400, replay)
+    val phaseState = rememberLoopPhaseState(2400, replay)
     val reduceMotion = rememberReduceMotion()
-    val slow = if (reduceMotion) 0.45f else phase
-    val fast = if (reduceMotion) 0.90f else (phase * 2f) % 1f
 
     MeldStageViewport(height = 148.dp, onTapReplay = { replay++ }) {
         Column(
@@ -1916,36 +1990,44 @@ private fun SpeedRaceStage() {
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    listOf(Triple("1.0x", slow, colors.textSecondary), Triple("2.0x", fast, colors.coral))
-                        .forEach { (label, frac, fill) ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    listOf(
+                        Triple("1.0x", false, colors.textSecondary),
+                        Triple("2.0x", true, colors.coral)
+                    ).forEach { (label, isFast, fill) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                modifier = Modifier.defaultMinSize(minWidth = 34.dp)
+                            )
+                            Canvas(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(10.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.track)
                             ) {
-                                Text(
-                                    text = label,
-                                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
-                                    color = colors.textPrimary,
-                                    maxLines = 1,
-                                    modifier = Modifier.defaultMinSize(minWidth = 34.dp)
+                                val p = phaseState.value
+                                val frac = when {
+                                    reduceMotion && isFast -> 0.90f
+                                    reduceMotion -> 0.45f
+                                    isFast -> (p * 2f) % 1f
+                                    else -> p
+                                }.coerceIn(0.08f, 1f)
+                                drawRoundRect(
+                                    color = fill,
+                                    topLeft = Offset.Zero,
+                                    size = Size(size.width * frac, size.height),
+                                    cornerRadius = CornerRadius(size.height / 2f)
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(10.dp)
-                                        .clip(CircleShape)
-                                        .background(colors.track)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(frac.coerceIn(0.08f, 1f))
-                                            .fillMaxHeight()
-                                            .clip(CircleShape)
-                                            .background(fill)
-                                    )
-                                }
                             }
                         }
+                    }
                 }
             }
         }
@@ -1960,9 +2042,9 @@ private fun TableTransformStage(
 ) {
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(2800, replay)
+    val phaseState = rememberLoopPhaseState(2800, replay)
     val reduceMotion = rememberReduceMotion()
-    val activeRow = if (reduceMotion) 1 else ((phase * 3f).toInt() % 3)
+    val cellShape = RoundedCornerShape(3.dp)
 
     MeldStageViewport(height = 148.dp, onTapReplay = { replay++ }) {
         Row(
@@ -1983,7 +2065,6 @@ private fun TableTransformStage(
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     for (r in 0..2) {
-                        val lit = r == activeRow
                         Row(
                             modifier = Modifier.fillMaxWidth().weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1993,9 +2074,12 @@ private fun TableTransformStage(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight()
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(if (lit) colors.butter else colors.warmSurface)
-                                        .border(1.dp, colors.border.copy(alpha = 0.45f), RoundedCornerShape(3.dp))
+                                        .clip(cellShape)
+                                        .drawBehind {
+                                            val activeRow = if (reduceMotion) 1 else ((phaseState.value * 3f).toInt() % 3)
+                                            drawRect(if (r == activeRow) colors.butter else colors.warmSurface)
+                                        }
+                                        .border(1.dp, colors.border.copy(alpha = 0.45f), cellShape)
                                 )
                             }
                         }
@@ -2037,9 +2121,8 @@ private fun TableTransformStage(
 internal fun ZipPackStage() {
     val colors = meldColors
     var replay by remember { mutableIntStateOf(0) }
-    val phase = rememberLoopPhase(2800, replay)
+    val phaseState = rememberLoopPhaseState(2800, replay)
     val reduceMotion = rememberReduceMotion()
-    val density = LocalDensity.current
 
     MeldStageViewport(height = 152.dp, onTapReplay = { replay++ }) {
         Row(
@@ -2055,10 +2138,10 @@ internal fun ZipPackStage() {
                     Triple("PNG", colors.butter, 0.14f),
                     Triple("TXT", colors.mint, 0.28f)
                 ).forEach { (ext, col, offset) ->
-                    val pulse = if (reduceMotion) 0f else sin(((phase + offset) % 1f) * 2f * PI.toFloat())
                     Surface(
                         modifier = Modifier.graphicsLayer {
-                            translationX = with(density) { (7.dp.toPx() * (0.5f + 0.5f * pulse)) }
+                            val pulse = if (reduceMotion) 0f else sin(((phaseState.value + offset) % 1f) * 2f * PI.toFloat())
+                            translationX = 7.dp.toPx() * (0.5f + 0.5f * pulse)
                         },
                         shape = RoundedCornerShape(7.dp),
                         color = col,
@@ -2093,7 +2176,7 @@ internal fun ZipPackStage() {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val teeth = 6
                         val step = size.height / (teeth + 1)
-                        val teethDrawn = if (reduceMotion) teeth else ((phase * (teeth + 2)).toInt()).coerceAtMost(teeth)
+                        val teethDrawn = if (reduceMotion) teeth else ((phaseState.value * (teeth + 2)).toInt()).coerceAtMost(teeth)
                         for (i in 0 until teethDrawn) {
                             val side = if (i % 2 == 0) -6.dp.toPx() else 2.dp.toPx()
                             drawRoundRect(
