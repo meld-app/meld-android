@@ -664,6 +664,40 @@ class MeldViewModel : ViewModel() {
         }
     }
 
+    fun loadCompatibleSampleForTool(context: Context, tool: MeldToolId) {
+        if (_uiState.value.isProcessing) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isProcessing = true, showFileSheet = false, bannerMessage = null, isBannerError = false) }
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val sampleFile = autoProvideSampleForTool(context, tool)
+                    buildFileInfo(sampleFile)
+                }
+            }
+            result.onSuccess { info ->
+                _uiState.update { state ->
+                    state.copy(
+                        isProcessing = false,
+                        selectedFile = info,
+                        isSelectedFileSample = true,
+                        stagedBatchFiles = seedBatchForTool(tool, info),
+                        options = clampOptionsForFile(info, state.options),
+                        bannerMessage = context.getString(R.string.vm_loaded_sample, info.cleanTitle),
+                        isBannerError = false
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isProcessing = false,
+                        bannerMessage = err.message ?: context.getString(R.string.vm_failed_create_sample),
+                        isBannerError = true
+                    )
+                }
+            }
+        }
+    }
+
     fun importExternalUri(context: Context, uri: Uri) {
         activeToolJob?.cancel()
         activeToolJob = null
@@ -926,9 +960,60 @@ class MeldViewModel : ViewModel() {
         return buildFileInfo(destFile, friendlyDisplayName = withExt)
     }
 
+    private fun incompatibleFileMessage(context: Context, file: SelectedFileInfo): String {
+        val extLabel = file.extension.uppercase().ifBlank {
+            context.getString(R.string.stage_badge_file)
+        }
+        return context.getString(R.string.incompatible_file_notice, extLabel)
+    }
+
     fun executeTool(context: Context, tool: MeldToolId) {
         val current = _uiState.value
         if (current.isProcessing) return
+        val activeFile = current.selectedFile
+
+        if (!tool.supportsBatchQueue && tool != MeldToolId.SCAN_QR) {
+            if (activeFile != null && (!tool.acceptsExtension(activeFile.extension) || !activeFile.file.isFile)) {
+                _uiState.update {
+                    it.copy(
+                        bannerMessage = incompatibleFileMessage(context, activeFile),
+                        isBannerError = true
+                    )
+                }
+                return
+            }
+        } else if (tool.supportsBatchQueue) {
+            val validBatchFiles = current.stagedBatchFiles.filter {
+                it.file.isFile && isCompatibleForBatch(tool, it)
+            }
+            if (validBatchFiles.isEmpty()) {
+                val message = when {
+                    activeFile != null && !isCompatibleForBatch(tool, activeFile) ->
+                        incompatibleFileMessage(context, activeFile)
+                    tool == MeldToolId.PDF_MERGE -> context.getString(R.string.vm_err_merge_need_two)
+                    tool == MeldToolId.COLLAGE -> context.getString(R.string.batch_empty_collage)
+                    tool == MeldToolId.IMG_TO_PDF -> context.getString(R.string.batch_empty_img_pdf)
+                    else -> context.getString(R.string.batch_empty_zip)
+                }
+                _uiState.update {
+                    it.copy(
+                        bannerMessage = message,
+                        isBannerError = true
+                    )
+                }
+                return
+            }
+            if (tool == MeldToolId.PDF_MERGE && validBatchFiles.size < 2) {
+                _uiState.update {
+                    it.copy(
+                        bannerMessage = context.getString(R.string.vm_err_merge_need_two),
+                        isBannerError = true
+                    )
+                }
+                return
+            }
+        }
+
         val opts = current.options
 
         activeToolJob = viewModelScope.launch {
@@ -999,7 +1084,9 @@ class MeldViewModel : ViewModel() {
                                 .map { it.file }
                                 .filter { it.isFile && MeldToolId.IMG_TO_PDF.acceptsExtension(it.extension) }
                                 .take(MeldToolId.IMG_TO_PDF.maxBatchCount)
-                                .ifEmpty { listOf(ensureImageInput(context, inputFile)) }
+                            require(inputs.isNotEmpty()) {
+                                context.getString(R.string.batch_empty_img_pdf)
+                            }
                             batchRecordedInputSize = inputs.sumOf { it.length() }
                             ImageEngine.convertImagesToPdf(inputs, outFile) { cur, tot ->
                                 reportProgress(ProgressUnit.PHOTO, cur, tot)
@@ -1029,7 +1116,9 @@ class MeldViewModel : ViewModel() {
                                 .map { it.file }
                                 .filter { it.isFile && MeldToolId.COLLAGE.acceptsExtension(it.extension) }
                                 .take(MeldToolId.COLLAGE.maxBatchCount)
-                                .ifEmpty { listOf(ensureImageInput(context, inputFile)) }
+                            require(inputs.isNotEmpty()) {
+                                context.getString(R.string.batch_empty_collage)
+                            }
                             batchRecordedInputSize = inputs.sumOf { it.length() }
                             ImageEngine.createPhotoCollage(inputs, outFile) { cur, tot ->
                                 reportProgress(ProgressUnit.PHOTO, cur, tot)
@@ -1176,14 +1265,9 @@ class MeldViewModel : ViewModel() {
                                 .filter { it.file.isFile }
                                 .take(MeldToolId.PACK_ZIP.maxBatchCount)
                                 .map { MediaEngine.ZipInputEntry(it.file, it.displayName) }
-                                .ifEmpty {
-                                    val fallback = if (tool.acceptsExtension(inputFile.extension) && inputFile.isFile) {
-                                        inputFile
-                                    } else {
-                                        autoProvideSampleForTool(context, tool)
-                                    }
-                                    listOf(MediaEngine.ZipInputEntry(fallback, fallback.name))
-                                }
+                            require(zipInputs.isNotEmpty()) {
+                                context.getString(R.string.batch_empty_zip)
+                            }
                             batchRecordedInputSize = zipInputs.sumOf { it.file.length() }
                             MediaEngine.packEntriesToZip(zipInputs, outFile) { cur, tot ->
                                 reportProgress(ProgressUnit.ARCHIVE_FILE, cur, tot)

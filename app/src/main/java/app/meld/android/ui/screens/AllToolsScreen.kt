@@ -106,10 +106,12 @@ fun MeldAllToolsScreen(
             (uiState.selectedMode == MeldMode.ALL || tool.mode == uiState.selectedMode) &&
                 (uiState.selectedCategory == MeldCategory.ALL || tool.category == uiState.selectedCategory) &&
                 (!uiState.filterCompatibleOnly || activeExt == null || tool.acceptsExtension(activeExt)) &&
-                (q.isEmpty() ||
-                    context.getString(tool.titleRes).lowercase().contains(q) ||
-                    context.getString(tool.subtitleRes).lowercase().contains(q) ||
-                    context.getString(tool.badgeRes).lowercase().contains(q))
+                tool.matchesQuery(
+                    normalizedQuery = q,
+                    title = context.getString(tool.titleRes),
+                    subtitle = context.getString(tool.subtitleRes),
+                    badge = context.getString(tool.badgeRes)
+                )
         }
     }
 
@@ -128,20 +130,29 @@ fun MeldAllToolsScreen(
     ) {
         item {
             val titleBlock: @Composable (Modifier) -> Unit = { mod ->
-                Column(modifier = mod) {
+                Column(modifier = mod, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = stringResource(R.string.all_tools_heading),
                         style = MaterialTheme.typography.displayMedium,
                         color = colors.textPrimary
                     )
-                    Text(
-                        text = stringResource(
-                            R.string.working_on_inline,
-                            uiState.selectedFile?.cleanTitle ?: stringResource(R.string.sample_file_fallback)
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.working_on_inline,
+                                uiState.selectedFile?.cleanTitle ?: stringResource(R.string.sample_file_fallback)
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                        if (uiState.isSelectedFileSample && uiState.selectedFile != null) {
+                            SampleFileBadge(modifier = Modifier.align(Alignment.CenterVertically))
+                        }
+                    }
                 }
             }
             val changeFilePill: @Composable () -> Unit = {
@@ -391,6 +402,27 @@ fun MeldAllToolsScreen(
                                                     maxLines = if (largeFont) Int.MAX_VALUE else 2,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
+                                                if (activeExt != null && !tool.acceptsExtension(activeExt) && !uiState.filterCompatibleOnly) {
+                                                    Spacer(modifier = Modifier.weight(1f, fill = false))
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = innerChipBg,
+                                                        border = BorderStroke(
+                                                            1.dp,
+                                                            if (isNeutral) colors.border.copy(alpha = 0.45f) else colors.inkOnAccent.copy(alpha = 0.45f)
+                                                        )
+                                                    ) {
+                                                        Text(
+                                                            text = stringResource(R.string.tool_requires_sample_tag),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontSize = 11.sp,
+                                                            color = colors.textSecondary,
+                                                            maxLines = if (largeFont) 2 else 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }

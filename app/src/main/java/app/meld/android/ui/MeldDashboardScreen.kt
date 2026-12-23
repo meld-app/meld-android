@@ -104,6 +104,7 @@ data class MeldActions(
     val onMoveBatchItem: (Int, Int) -> Unit = { _, _ -> },
     val onRemoveBatchItem: (Int) -> Unit = {},
     val onLoadSample: (SamplePreset) -> Unit = {},
+    val onLoadCompatibleSample: (MeldToolId) -> Unit = {},
 
     // Catalog filters & execution
     val onSelectMode: (MeldMode) -> Unit = {},
@@ -334,7 +335,8 @@ fun MeldAppRoot(
                                                     onUpdatePdfImageScope = actions.onUpdatePdfImageScope,
                                                     onUpdatePptxImageScope = actions.onUpdatePptxImageScope,
                                                     onUpdateChromaTolerance = actions.onUpdateChromaTolerance,
-                                                    onUpdateRedactionZones = actions.onUpdateRedactionZones
+                                                    onUpdateRedactionZones = actions.onUpdateRedactionZones,
+                                                    onUseSampleForTool = { actions.onLoadCompatibleSample(route.tool) }
                                                 )
                                             }
                                         }

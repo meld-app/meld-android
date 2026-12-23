@@ -152,6 +152,9 @@ class MainActivity : ComponentActivity() {
                         onLoadSample = { preset ->
                             viewModel.loadSamplePreset(this@MainActivity, preset)
                         },
+                        onLoadCompatibleSample = { tool ->
+                            viewModel.loadCompatibleSampleForTool(this@MainActivity, tool)
+                        },
                         onSelectMode = viewModel::selectMode,
                         onSelectCategory = viewModel::selectCategory,
                         onToggleCompatibleOnly = viewModel::toggleCompatibleOnlyFilter,
@@ -247,6 +250,14 @@ class MainActivity : ComponentActivity() {
                 incoming.action = null
                 if (!sharedUris.isNullOrEmpty()) {
                     viewModel.importMultipleIncomingUris(this, sharedUris)
+                }
+            }
+            Intent.ACTION_VIEW -> {
+                val viewUri = incoming.data
+                incoming.action = null
+                incoming.data = null
+                if (viewUri != null) {
+                    viewModel.importExternalUri(this, viewUri)
                 }
             }
         }
