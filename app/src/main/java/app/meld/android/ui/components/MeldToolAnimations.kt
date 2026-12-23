@@ -1250,6 +1250,7 @@ fun SpecializedToolShowcaseCard(
                 MeldToolId.COLLAGE -> CollageGridAssembleStage()
                 MeldToolId.PDF_MERGE -> MergeBookletStage()
                 MeldToolId.PACK_ZIP -> ZipPackStage()
+                MeldToolId.UNZIP -> UnzipStage()
                 MeldToolId.PDF_TO_DOCX, MeldToolId.PPTX_TO_DOCX -> SheetFlipWordStage()
                 MeldToolId.PDF_TO_MD, MeldToolId.PPTX_TO_MD -> SheetToCodeTerminalStage(tag = "#", accentColor = colors.stageLimeCode)
                 MeldToolId.PDF_TO_HTML, MeldToolId.PPTX_TO_HTML -> SheetToCodeTerminalStage(tag = "</>", accentColor = colors.periwinkle)
@@ -2201,6 +2202,82 @@ internal fun ZipPackStage() {
                             fontWeight = FontWeight.ExtraBold,
                             color = colors.textPrimary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 20. UNZIP: Lavender .ZIP archive opens outward into PDF, CSV, and PNG file cards. */
+@Composable
+internal fun UnzipStage() {
+    val colors = meldColors
+    var replay by remember { mutableIntStateOf(0) }
+    val phaseState = rememberLoopPhaseState(2800, replay)
+    val reduceMotion = rememberReduceMotion()
+
+    MeldStageViewport(height = 152.dp, onTapReplay = { replay++ }) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(92.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = colors.lavender,
+                border = BorderStroke(1.8.dp, colors.inkOnAccent)
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.6.dp, colors.inkOnAccent)
+                    ) {
+                        Text(
+                            text = ".ZIP",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colors.textPrimary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = colors.textPrimary
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    Triple("PDF", colors.coral, 0f),
+                    Triple("CSV", colors.butter, 0.14f),
+                    Triple("PNG", colors.mint, 0.28f)
+                ).forEach { (ext, col, offset) ->
+                    Surface(
+                        modifier = Modifier.graphicsLayer {
+                            val pulse = if (reduceMotion) 0f else sin(((phaseState.value + offset) % 1f) * 2f * PI.toFloat())
+                            translationX = 8.dp.toPx() * (0.5f + 0.5f * pulse)
+                        },
+                        shape = RoundedCornerShape(7.dp),
+                        color = col,
+                        border = BorderStroke(1.5.dp, colors.inkOnAccent)
+                    ) {
+                        Text(
+                            text = ext,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colors.inkOnAccent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                         )
                     }
                 }

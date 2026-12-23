@@ -208,6 +208,12 @@ class MainActivity : ComponentActivity() {
                         onUpdateChromaTolerance = { tol ->
                             viewModel.updateOptions { it.copy(chromaTolerance = tol) }
                         },
+                        onUpdateSelectedZipEntry = { entryName ->
+                            viewModel.updateOptions { it.copy(selectedZipEntry = entryName) }
+                        },
+                        onExtractZipEntry = { zipFile, entryName ->
+                            viewModel.extractZipEntryFromInspector(this@MainActivity, zipFile, entryName)
+                        },
                         onUpdateRedactionZones = { zones ->
                             viewModel.updateOptions { it.copy(redactionZones = zones) }
                         },
@@ -277,6 +283,8 @@ class MainActivity : ComponentActivity() {
         "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         "wav" -> "audio/wav"
         "zip" -> "application/zip"
+        "heic" -> "image/heic"
+        "heif" -> "image/heif"
         else -> "*/*"
     }
 

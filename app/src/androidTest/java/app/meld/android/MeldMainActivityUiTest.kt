@@ -453,4 +453,58 @@ class MeldMainActivityUiTest {
             composeRule.mainClock.autoAdvance = true
         }
     }
+
+    @Test
+    fun mainActivity_unzipToolExtractsSampleArchiveEndToEnd() {
+        val context = composeRule.activity
+        composeRule.waitForIdle()
+
+        composeRule.onNode(navTabMatcher(context, R.string.nav_tools)).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.search_tools_placeholder))
+            .performTextInput("unzip")
+        composeRule.waitForIdle()
+        Espresso.closeSoftKeyboard()
+        composeRule.waitForIdle()
+
+        val unzipCard = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+            .and(hasText(context.getString(R.string.tool_unzip_title)))
+        composeRule.onNode(unzipCard).performScrollTo()
+        composeRule.waitForIdle()
+
+        val useSampleLabel = context.getString(R.string.action_use_sample_file)
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.onNode(unzipCard).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.mainClock.advanceTimeBy(80L)
+                composeRule.onAllNodesWithText(useSampleLabel)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            repeat(6) { composeRule.mainClock.advanceTimeBy(80L) }
+
+            // Switch from sample PDF to compatible sample ZIP archive
+            composeRule.onNode(hasScrollToIndexAction())
+                .performScrollToNode(hasText(useSampleLabel))
+            composeRule.onNodeWithText(useSampleLabel).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.mainClock.advanceTimeBy(80L)
+                composeRule.onAllNodesWithText(context.getString(R.string.unzip_cta_all, 3))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            repeat(6) { composeRule.mainClock.advanceTimeBy(80L) }
+
+            composeRule.onNodeWithText(context.getString(R.string.unzip_cta_all, 3)).performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.mainClock.advanceTimeBy(100L)
+                composeRule.onAllNodesWithText(context.getString(R.string.result_heading))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            repeat(8) { composeRule.mainClock.advanceTimeBy(80L) }
+            composeRule.onNodeWithText(context.getString(R.string.tool_unzip_result)).assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
 }

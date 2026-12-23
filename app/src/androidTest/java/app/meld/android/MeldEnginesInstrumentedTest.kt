@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.meld.android.engine.DocumentEngine
 import app.meld.android.engine.ImageEngine
+import app.meld.android.engine.MediaEngine
 import app.meld.android.engine.PptxEngine
 import app.meld.android.engine.SampleFileFactory
 import app.meld.android.model.RedactionRect
@@ -259,5 +260,26 @@ class MeldEnginesInstrumentedTest {
         val htmlText = htmlOut.readText()
         assertTrue(htmlText.contains("data:image/jpeg;base64,"))
         assertTrue(htmlText.contains("Speaker Notes"))
+    }
+
+    @Test
+    fun sampleZip_extractAllAndSingleEntry_roundTrip() {
+        val sampleZip = SampleFileFactory.createSampleZip(tempDir)
+        val unpackDir = File(tempDir, "unpacked")
+        val progress = mutableListOf<Pair<Int, Int>>()
+        val res = MediaEngine.extractZipSafely(sampleZip, unpackDir) { cur, total ->
+            progress += cur to total
+        }
+        assertEquals(listOf(1 to 3, 2 to 3, 3 to 3), progress)
+        assertEquals(3, res.extractedFiles.size)
+        assertTrue(File(unpackDir, "docs/readme.txt").readText().contains("Zip Slip"))
+        val badgeBmp = BitmapFactory.decodeFile(File(unpackDir, "assets/badge.png").absolutePath)
+        assertNotNull(badgeBmp)
+        badgeBmp?.recycle()
+
+        val singleCsv = File(tempDir, "only_metrics.csv")
+        val singleBytes = MediaEngine.extractSingleZipEntry(sampleZip, "metrics.csv", singleCsv)
+        assertTrue(singleBytes > 0L)
+        assertTrue(singleCsv.readText().contains("Unzip Archive"))
     }
 }

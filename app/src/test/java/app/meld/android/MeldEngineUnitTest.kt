@@ -544,7 +544,7 @@ class MeldEngineUnitTest {
     @Test
     fun followUpTools_adaptsToZipOutputForMultiPagePdfImageExport() {
         assertTrue(MeldToolId.PDF_TO_PNG.followUpTools("png").contains(MeldToolId.COMPRESS))
-        assertTrue(MeldToolId.PDF_TO_PNG.followUpTools("zip").isEmpty())
+        assertEquals(listOf(MeldToolId.UNZIP), MeldToolId.PDF_TO_PNG.followUpTools("zip"))
     }
 
     @Test
@@ -911,5 +911,96 @@ class MeldEngineUnitTest {
         assertTrue(MeldAdaptiveLayout.isNarrowOrLargeFont(widthDp = 359f, fontScale = 1.0f))
         assertTrue(MeldAdaptiveLayout.isNarrowOrLargeFont(widthDp = 411f, fontScale = 1.30f))
         assertTrue(MeldAdaptiveLayout.isNarrowOrLargeFont(widthDp = 320f, fontScale = 1.50f))
+    }
+
+    @Test
+    fun extractZipSafely_extractsValidEntriesAndBlocksZipSlipTraversal() {
+        val dir = Files.createTempDirectory("meld_unzip_test").toFile()
+        try {
+            val cleanZip = File(dir, "clean.zip")
+            java.util.zip.ZipOutputStream(cleanZip.outputStream()).use { zos ->
+                zos.putNextEntry(java.util.zip.ZipEntry("docs/"))
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("docs/note.txt"))
+                zos.write("hello offline".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("data.csv"))
+                zos.write("a,b\n1,2\n".toByteArray())
+                zos.closeEntry()
+            }
+
+            val extractAllDir = File(dir, "out_all")
+            val progressEvents = mutableListOf<Pair<Int, Int>>()
+            val res = MediaEngine.extractZipSafely(cleanZip, extractAllDir) { cur, tot ->
+                progressEvents += cur to tot
+            }
+            assertEquals(listOf(1 to 2, 2 to 2), progressEvents)
+            assertEquals(2, res.extractedFiles.size)
+            assertEquals("hello offline", File(extractAllDir, "docs/note.txt").readText())
+            assertEquals("a,b\n1,2\n", File(extractAllDir, "data.csv").readText())
+
+            val singleOut = File(dir, "single.txt")
+            val bytes = MediaEngine.extractSingleZipEntry(cleanZip, "docs/note.txt", singleOut)
+            assertEquals(13L, bytes)
+            assertEquals("hello offline", singleOut.readText())
+
+            val slipZip = File(dir, "evil_slip.zip")
+            java.util.zip.ZipOutputStream(slipZip.outputStream()).use { zos ->
+                zos.putNextEntry(java.util.zip.ZipEntry("../../outside.txt"))
+                zos.write("pwned".toByteArray())
+                zos.closeEntry()
+            }
+            val slipOutDir = File(dir, "out_slip")
+            var threwZipSlip = false
+            try {
+                MediaEngine.extractZipSafely(slipZip, slipOutDir)
+            } catch (_: IllegalArgumentException) {
+                threwZipSlip = true
+            }
+            assertTrue("Zip Slip traversal must be blocked", threwZipSlip)
+            assertFalse(File(dir, "outside.txt").exists())
+
+            val absZip = File(dir, "evil_abs.zip")
+            java.util.zip.ZipOutputStream(absZip.outputStream()).use { zos ->
+                zos.putNextEntry(java.util.zip.ZipEntry("/etc/passwd"))
+                zos.write("nope".toByteArray())
+                zos.closeEntry()
+            }
+            var threwAbs = false
+            try {
+                MediaEngine.extractZipSafely(absZip, File(dir, "out_abs"))
+            } catch (_: IllegalArgumentException) {
+                threwAbs = true
+            }
+            assertTrue("Absolute ZIP entry path must be blocked", threwAbs)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun unzipAndHeicSupport_wiredAcrossModelsSearchAndFollowUps() {
+        assertTrue(MeldToolId.UNZIP.acceptsExtension("zip"))
+        assertFalse(MeldToolId.UNZIP.acceptsExtension("pdf"))
+        assertTrue(MeldToolId.UNZIP.matchesQuery("unzip", "Unzip Archive", "", "Extract"))
+        assertTrue(MeldToolId.UNZIP.matchesQuery("extract", "Unzip Archive", "", "Extract"))
+        assertEquals(listOf(MeldToolId.UNZIP), MeldToolId.PACK_ZIP.followUpTools("zip"))
+
+        val heicConvert = MeldToolId.entries.filter { it.acceptsExtension("heic") }
+        assertTrue(
+            heicConvert.containsAll(
+                listOf(
+                    MeldToolId.IMG_TO_JPG,
+                    MeldToolId.IMG_TO_PNG,
+                    MeldToolId.IMG_TO_PDF,
+                    MeldToolId.COMPRESS,
+                    MeldToolId.REMOVE_BG,
+                    MeldToolId.STRIP_EXIF
+                )
+            )
+        )
+        assertTrue(MeldToolId.IMG_TO_JPG.matchesQuery("heic", "", "", ""))
+        assertTrue(MeldToolId.STRIP_EXIF.matchesQuery("heif", "", "", ""))
+        assertEquals(MeldToolId.UNZIP, app.meld.android.model.HomeLayoutConfig.defaultQuickTripleForExtension("zip").first)
     }
 }

@@ -44,7 +44,11 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
                 <data android:mimeType="image/*" />
+                <data android:mimeType="image/heic" />
+                <data android:mimeType="image/heif" />
                 <data android:mimeType="audio/*" />
                 <data android:mimeType="text/csv" />
                 <data android:mimeType="text/tab-separated-values" />

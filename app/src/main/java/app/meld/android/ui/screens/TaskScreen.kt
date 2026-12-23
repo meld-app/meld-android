@@ -38,7 +38,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +77,7 @@ import app.meld.android.ui.screens.tasks.ResizeTaskControls
 import app.meld.android.ui.screens.tasks.RemoveBgTaskControls
 import app.meld.android.ui.screens.tasks.QrTaskControls
 import app.meld.android.ui.screens.tasks.RedactTaskControls
+import app.meld.android.ui.screens.tasks.UnzipTaskControls
 import app.meld.android.ui.screens.tasks.BatchQueueHeaderCard
 import app.meld.android.ui.screens.tasks.batchQueueItems
 import app.meld.android.ui.screens.tasks.batchSummaryForCollage
@@ -108,6 +112,7 @@ fun MeldTaskScreen(
     onUpdatePdfImageScope: (Boolean, Int) -> Unit = { _, _ -> },
     onUpdatePptxImageScope: (Boolean, Int) -> Unit = { _, _ -> },
     onUpdateChromaTolerance: (Int) -> Unit,
+    onUpdateSelectedZipEntry: (String?) -> Unit = {},
     onUpdateRedactionZones: (List<RedactionRect>) -> Unit = {},
     onUseSampleForTool: () -> Unit = {}
 ) {
@@ -316,6 +321,14 @@ fun MeldTaskScreen(
                                 )
                             }
 
+                            MeldToolId.UNZIP -> {
+                                UnzipTaskControls(
+                                    file = file,
+                                    selectedEntry = options.selectedZipEntry,
+                                    onSelectEntry = onUpdateSelectedZipEntry
+                                )
+                            }
+
                             else -> {
                                 GenericConversionTaskCard(
                                     tool = tool,
@@ -424,6 +437,20 @@ fun MeldTaskScreen(
             3
         }
         val formatUpper = if (tool == MeldToolId.PDF_TO_JPG || tool == MeldToolId.PPTX_TO_JPG) "JPG" else "PNG"
+        var unzipFileCount by remember(tool, file?.file?.absolutePath) { mutableIntStateOf(0) }
+        LaunchedEffect(tool, file?.file?.absolutePath) {
+            unzipFileCount = if (
+                tool == MeldToolId.UNZIP &&
+                file?.file?.isFile == true &&
+                file.extension.equals("zip", ignoreCase = true)
+            ) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    app.meld.android.ui.components.readZipInspectEntries(file.file).count { !it.isDirectory }
+                }
+            } else {
+                0
+            }
+        }
         val ctaLabel = when {
             tool == MeldToolId.PDF_MERGE && batchFiles.size >= 2 ->
                 stringResource(R.string.batch_cta_merge_n, batchFiles.size)
@@ -435,6 +462,13 @@ fun MeldTaskScreen(
                 stringResource(R.string.batch_cta_img_to_pdf_n, minOf(batchFiles.size, tool.maxBatchCount))
             tool == MeldToolId.PACK_ZIP && batchFiles.size > 1 ->
                 stringResource(R.string.batch_cta_zip_n, batchFiles.size)
+            tool == MeldToolId.UNZIP && options.selectedZipEntry != null ->
+                stringResource(
+                    R.string.unzip_cta_single,
+                    options.selectedZipEntry.substringAfterLast('/')
+                )
+            tool == MeldToolId.UNZIP && unzipFileCount > 1 ->
+                stringResource(R.string.unzip_cta_all, unzipFileCount)
             isPdfImageTool && effectivePdfPages > 1 -> {
                 if (options.pdfImageAllPages) {
                     stringResource(R.string.pdf_img_cta_all, effectivePdfPages, formatUpper)

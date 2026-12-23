@@ -47,7 +47,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_img_to_jpg_result,
         mode = MeldMode.CONVERT,
         category = MeldCategory.IMAGE_STUDIO,
-        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif"),
+        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "heic", "heif"),
         outputExtension = "jpg"
     ),
     IMG_TO_PNG(
@@ -58,7 +58,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_img_to_png_result,
         mode = MeldMode.CONVERT,
         category = MeldCategory.IMAGE_STUDIO,
-        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif"),
+        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "heic", "heif"),
         outputExtension = "png"
     ),
     IMG_TO_WEBP(
@@ -69,7 +69,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_img_to_webp_result,
         mode = MeldMode.CONVERT,
         category = MeldCategory.IMAGE_STUDIO,
-        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif"),
+        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "heic", "heif"),
         outputExtension = "webp"
     ),
     IMG_TO_BMP(
@@ -80,7 +80,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_img_to_bmp_result,
         mode = MeldMode.CONVERT,
         category = MeldCategory.IMAGE_STUDIO,
-        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif"),
+        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "heic", "heif"),
         outputExtension = "bmp"
     ),
     IMG_TO_TIFF(
@@ -91,7 +91,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_img_to_tiff_result,
         mode = MeldMode.CONVERT,
         category = MeldCategory.IMAGE_STUDIO,
-        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif"),
+        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "heic", "heif"),
         outputExtension = "tiff"
     ),
     IMG_TO_PDF(
@@ -102,7 +102,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_img_to_pdf_result,
         mode = MeldMode.CONVERT,
         category = MeldCategory.IMAGE_STUDIO,
-        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif"),
+        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "heic", "heif"),
         outputExtension = "pdf"
     ),
 
@@ -117,7 +117,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_remove_bg_result,
         mode = MeldMode.TOOLS,
         category = MeldCategory.IMAGE_STUDIO,
-        supportedExtensions = setOf("png", "jpg", "jpeg", "webp"),
+        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "heic", "heif"),
         outputExtension = "png"
     ),
     COMPRESS(
@@ -128,7 +128,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_compress_img_result,
         mode = MeldMode.TOOLS,
         category = MeldCategory.IMAGE_STUDIO,
-        supportedExtensions = setOf("png", "jpg", "jpeg", "webp"),
+        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "heic", "heif"),
         outputExtension = "jpg"
     ),
     RESIZE_IMAGE(
@@ -139,7 +139,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_resize_image_result,
         mode = MeldMode.TOOLS,
         category = MeldCategory.IMAGE_STUDIO,
-        supportedExtensions = setOf("png", "jpg", "jpeg", "webp"),
+        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "heic", "heif"),
         outputExtension = "png"
     ),
     COLLAGE(
@@ -150,7 +150,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_collage_result,
         mode = MeldMode.TOOLS,
         category = MeldCategory.IMAGE_STUDIO,
-        supportedExtensions = setOf("png", "jpg", "jpeg", "webp"),
+        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "heic", "heif"),
         outputExtension = "png"
     ),
     STRIP_EXIF(
@@ -161,7 +161,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_strip_exif_result,
         mode = MeldMode.TOOLS,
         category = MeldCategory.IMAGE_STUDIO,
-        supportedExtensions = setOf("png", "jpg", "jpeg", "webp"),
+        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "heic", "heif"),
         outputExtension = "png"
     ),
     SCAN_QR(
@@ -172,7 +172,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_scan_qr_result,
         mode = MeldMode.TOOLS,
         category = MeldCategory.IMAGE_STUDIO,
-        supportedExtensions = setOf("png", "jpg", "jpeg", "pdf", "txt", "csv"),
+        supportedExtensions = setOf("png", "jpg", "jpeg", "webp", "heic", "heif", "pdf", "txt", "csv"),
         outputExtension = "png"
     ),
 
@@ -393,8 +393,19 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_pack_zip_result,
         mode = MeldMode.TOOLS,
         category = MeldCategory.DATA_TABLES,
-        supportedExtensions = setOf("pdf", "pptx", "png", "jpg", "jpeg", "webp", "csv", "txt", "wav", "json", "md"),
+        supportedExtensions = setOf("pdf", "pptx", "png", "jpg", "jpeg", "webp", "heic", "heif", "csv", "txt", "wav", "json", "md", "zip"),
         outputExtension = "zip"
+    ),
+    UNZIP(
+        titleRes = R.string.tool_unzip_title,
+        badgeRes = R.string.tool_unzip_badge,
+        subtitleRes = R.string.tool_unzip_subtitle,
+        ctaLabelRes = R.string.tool_unzip_cta,
+        resultHeadlineRes = R.string.tool_unzip_result,
+        mode = MeldMode.TOOLS,
+        category = MeldCategory.DATA_TABLES,
+        supportedExtensions = setOf("zip"),
+        outputExtension = "txt"
     ),
 
     // ========================
@@ -555,17 +566,17 @@ enum class MeldToolId(
     }
 
     private fun searchKeywords(): Set<String> = when (this) {
-        IMG_TO_JPG -> setOf("jpg", "jpeg", "image", "photo")
-        IMG_TO_PNG -> setOf("png", "image", "photo")
-        IMG_TO_WEBP -> setOf("webp", "image", "photo")
-        IMG_TO_BMP -> setOf("bmp", "bitmap", "image", "photo")
-        IMG_TO_TIFF -> setOf("tiff", "tif", "image", "photo")
-        IMG_TO_PDF -> setOf("pdf", "image", "photo", "merge", "combine")
-        REMOVE_BG -> setOf("bg", "background", "transparent", "alpha", "cutout", "image", "photo")
-        COMPRESS -> setOf("compress", "shrink", "kb", "size", "image", "photo")
-        RESIZE_IMAGE -> setOf("resize", "scale", "shrink", "frame", "border", "image", "photo")
-        COLLAGE -> setOf("collage", "grid", "combine", "merge", "image", "photo")
-        STRIP_EXIF -> setOf("exif", "metadata", "gps", "privacy", "sanitize", "image", "photo")
+        IMG_TO_JPG -> setOf("jpg", "jpeg", "heic", "heif", "image", "photo")
+        IMG_TO_PNG -> setOf("png", "heic", "heif", "image", "photo")
+        IMG_TO_WEBP -> setOf("webp", "heic", "heif", "image", "photo")
+        IMG_TO_BMP -> setOf("bmp", "bitmap", "heic", "heif", "image", "photo")
+        IMG_TO_TIFF -> setOf("tiff", "tif", "heic", "heif", "image", "photo")
+        IMG_TO_PDF -> setOf("pdf", "image", "photo", "heic", "heif", "merge", "combine")
+        REMOVE_BG -> setOf("bg", "background", "transparent", "alpha", "cutout", "image", "photo", "heic", "heif")
+        COMPRESS -> setOf("compress", "shrink", "kb", "size", "image", "photo", "heic", "heif")
+        RESIZE_IMAGE -> setOf("resize", "scale", "shrink", "frame", "border", "image", "photo", "heic", "heif")
+        COLLAGE -> setOf("collage", "grid", "combine", "merge", "image", "photo", "heic", "heif")
+        STRIP_EXIF -> setOf("exif", "metadata", "gps", "privacy", "sanitize", "image", "photo", "heic", "heif")
         SCAN_QR -> setOf("qr", "barcode", "link", "url", "scan")
         PDF_TO_PNG -> setOf("pdf", "png", "image", "zip")
         PDF_TO_JPG -> setOf("pdf", "jpg", "jpeg", "image", "zip")
@@ -585,7 +596,8 @@ enum class MeldToolId(
         SHEET_TO_PDF -> setOf("csv", "tsv", "table", "spreadsheet", "pdf")
         SHEET_TO_MD -> setOf("csv", "tsv", "table", "spreadsheet", "md", "markdown")
         TABLE_CONVERT -> setOf("csv", "tsv", "table", "spreadsheet", "json")
-        PACK_ZIP -> setOf("zip", "archive", "unzip", "compress", "pack", "bundle")
+        PACK_ZIP -> setOf("zip", "archive", "compress", "pack", "bundle")
+        UNZIP -> setOf("zip", "unzip", "extract", "archive", "unpack", "decompress")
         PPTX_TO_PDF -> setOf("ppt", "pptx", "slides", "powerpoint", "pdf")
         PPTX_TO_PNG -> setOf("ppt", "pptx", "slides", "powerpoint", "png", "image", "zip")
         PPTX_TO_JPG -> setOf("ppt", "pptx", "slides", "powerpoint", "jpg", "jpeg", "image", "zip")
@@ -601,8 +613,8 @@ enum class MeldToolId(
         when (actualExtension.lowercase().trimStart('.')) {
             "pdf" -> listOf(COMPRESS_PDF, PDF_EXTRACT, LOCK_STAMP).filter { it != this }
             "pptx" -> listOf(PPTX_TO_PDF, PPTX_HANDOUT, PPTX_TO_MD).filter { it != this }
-            "png", "jpg", "jpeg", "webp" -> listOf(COMPRESS, RESIZE_IMAGE, IMG_TO_PDF).filter { it != this }
-            "zip" -> emptyList()
+            "png", "jpg", "jpeg", "webp", "heic", "heif" -> listOf(IMG_TO_JPG, COMPRESS, IMG_TO_PDF).filter { it != this }
+            "zip" -> listOf(UNZIP).filter { it != this }
             else -> listOf(PACK_ZIP).filter { it != this }
         }
 
@@ -650,6 +662,7 @@ data class ToolOptions(
     val pptxImageAllSlides: Boolean = true,
     val pptxImageSlide: Int = 1,
     val chromaTolerance: Int = 42,
+    val selectedZipEntry: String? = null,
     val redactionZones: List<RedactionRect> = listOf(
         RedactionRect(0.10f, 0.24f, 0.90f, 0.34f)
     )
@@ -939,12 +952,14 @@ data class HomeLayoutConfig(
             when (ext.lowercase()) {
                 "pptx" ->
                     Triple(MeldToolId.PPTX_TO_PDF, MeldToolId.PPTX_HANDOUT, MeldToolId.PPTX_SANITIZE)
-                in setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif") ->
+                in setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "heic", "heif") ->
                     Triple(MeldToolId.COMPRESS, MeldToolId.REMOVE_BG, MeldToolId.IMG_TO_PDF)
                 in setOf("wav", "pcm", "mp3", "m4a", "aac", "mp4", "ogg") ->
                     Triple(MeldToolId.VISUALIZE, MeldToolId.SPEED_2X, MeldToolId.PACK_ZIP)
                 in setOf("csv", "tsv", "txt") ->
                     Triple(MeldToolId.SHEET_TO_PDF, MeldToolId.SHEET_TO_MD, MeldToolId.TABLE_CONVERT)
+                "zip" ->
+                    Triple(MeldToolId.UNZIP, MeldToolId.PACK_ZIP, MeldToolId.PDF_MERGE)
                 else ->
                     Triple(MeldToolId.COMPRESS_PDF, MeldToolId.HANDOUT, MeldToolId.PDF_EXTRACT)
             }

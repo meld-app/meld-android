@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HideImage
@@ -55,6 +56,7 @@ fun iconForTool(tool: MeldToolId): ImageVector = when (tool) {
     MeldToolId.SHEET_TO_PDF -> Icons.Default.PictureAsPdf
     MeldToolId.SHEET_TO_MD, MeldToolId.TABLE_CONVERT -> Icons.Default.TableChart
     MeldToolId.PACK_ZIP -> Icons.Default.Archive
+    MeldToolId.UNZIP -> Icons.Default.FolderOpen
     MeldToolId.PPTX_TO_PDF -> Icons.Default.PictureAsPdf
     MeldToolId.PPTX_TO_PNG, MeldToolId.PPTX_TO_JPG -> Icons.Default.Image
     MeldToolId.PPTX_TO_HTML -> Icons.Default.Language

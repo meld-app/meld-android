@@ -435,7 +435,10 @@ class PptxEngineUnitTest {
     @Test
     fun pptxImageFollowUps_adaptToZipVsDirectImageOutput() {
         assertTrue(app.meld.android.model.MeldToolId.PPTX_TO_PNG.followUpTools("png").contains(app.meld.android.model.MeldToolId.COMPRESS))
-        assertTrue(app.meld.android.model.MeldToolId.PPTX_TO_JPG.followUpTools("zip").isEmpty())
+        assertEquals(
+            listOf(app.meld.android.model.MeldToolId.UNZIP),
+            app.meld.android.model.MeldToolId.PPTX_TO_JPG.followUpTools("zip")
+        )
     }
 
     @Test

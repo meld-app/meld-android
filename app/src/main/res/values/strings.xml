@@ -485,6 +485,23 @@
     <string name="tool_pack_zip_cta">Create ZIP</string>
     <string name="tool_pack_zip_result">Archive packed.</string>
 
+    <string name="tool_unzip_title">Unzip Archive</string>
+    <string name="tool_unzip_badge">Extract</string>
+    <string name="tool_unzip_subtitle">Inspect entries &amp; extract all files or pick one safely</string>
+    <string name="tool_unzip_cta">Extract archive</string>
+    <string name="tool_unzip_result">Archive extracted.</string>
+
+    <string name="unzip_scope_all">All files (%1$d)</string>
+    <string name="unzip_scope_hint">Tap any archive entry to extract just that file directly, or extract all files.</string>
+    <string name="unzip_entries_empty">No extractable entries found in this .zip archive</string>
+    <string name="unzip_cta_single">Extract %1$s</string>
+    <string name="unzip_cta_all">Extract %1$d files</string>
+    <string name="inspector_extract_entry">Extract</string>
+    <string name="vm_unzip_single">Extracted %1$s (%2$s)</string>
+    <string name="vm_unzip_all">Extracted %1$d files (%2$s uncompressed)</string>
+    <string name="vm_saved_folder_to">Saved %1$d file(s) to %2$s</string>
+    <string name="vm_unzip_manifest_header">MELD UNZIP EXTRACTION SUMMARY\nArchive: %1$s\nExtracted %2$d file(s) (%3$s):\n\n</string>
+
     <!-- Batch Queue Controls -->
     <string name="batch_queue_header_merge">PDF MERGE QUEUE</string>
     <string name="batch_queue_header_collage">PHOTO COLLAGE QUEUE</string>

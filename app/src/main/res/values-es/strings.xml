@@ -488,6 +488,23 @@
     <string name="tool_pack_zip_cta">Crear ZIP</string>
     <string name="tool_pack_zip_result">Archivo comprimido.</string>
 
+    <string name="tool_unzip_title">Descomprimir ZIP</string>
+    <string name="tool_unzip_badge">Extraer</string>
+    <string name="tool_unzip_subtitle">Inspecciona el contenido y extrae todo o un archivo de forma segura</string>
+    <string name="tool_unzip_cta">Extraer archivo</string>
+    <string name="tool_unzip_result">Archivo extraído.</string>
+
+    <string name="unzip_scope_all">Todos (%1$d)</string>
+    <string name="unzip_scope_hint">Toca cualquier elemento para extraer solo ese archivo o extrae todo el contenido.</string>
+    <string name="unzip_entries_empty">No se encontraron elementos extraíbles en este .zip</string>
+    <string name="unzip_cta_single">Extraer %1$s</string>
+    <string name="unzip_cta_all">Extraer %1$d archivos</string>
+    <string name="inspector_extract_entry">Extraer</string>
+    <string name="vm_unzip_single">Extraído %1$s (%2$s)</string>
+    <string name="vm_unzip_all">Extraídos %1$d archivos (%2$s sin comprimir)</string>
+    <string name="vm_saved_folder_to">Guardados %1$d archivo(s) en %2$s</string>
+    <string name="vm_unzip_manifest_header">RESUMEN DE EXTRACCIÓN MELD\nArchivo: %1$s\nExtraídos %2$d archivo(s) (%3$s):\n\n</string>
+
     <!-- Controles de cola por lotes -->
     <string name="batch_queue_header_merge">COLA PARA UNIR PDF</string>
     <string name="batch_queue_header_collage">COLA PARA COLLAGE</string>

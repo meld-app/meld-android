@@ -20,8 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -45,6 +48,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.meld.android.model.MeldToolId
@@ -60,6 +64,9 @@ import app.meld.android.ui.components.SpecializedToolShowcaseCard
 import app.meld.android.ui.components.TactileCard
 import app.meld.android.ui.components.TactileChipPill
 import app.meld.android.ui.components.TactileRulerSlider
+import app.meld.android.ui.components.UnzipStage
+import app.meld.android.ui.components.ZipInspectEntry
+import app.meld.android.ui.components.readZipInspectEntries
 import app.meld.android.ui.components.renderPdfPagePreview
 import app.meld.android.ui.theme.MeldDimens
 import app.meld.android.ui.theme.meldColors
@@ -351,6 +358,126 @@ internal fun RedactTaskControls(
     }
 }
 
+
+@Composable
+internal fun UnzipTaskControls(
+    file: SelectedFileInfo?,
+    selectedEntry: String?,
+    onSelectEntry: (String?) -> Unit
+) {
+    val colors = meldColors
+    val zipFile = file?.file?.takeIf { it.isFile && it.extension.equals("zip", ignoreCase = true) }
+    var entries by remember(zipFile?.absolutePath) {
+        mutableStateOf<List<ZipInspectEntry>>(emptyList())
+    }
+    LaunchedEffect(zipFile?.absolutePath) {
+        entries = if (zipFile != null) {
+            withContext(Dispatchers.IO) {
+                readZipInspectEntries(zipFile).filterNot { it.isDirectory }
+            }
+        } else {
+            emptyList()
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TactileCard(
+            backgroundColor = colors.lavender,
+            cornerRadius = MeldDimens.CardCorner,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                UnzipStage()
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = stringResource(R.string.unzip_scope_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkOnAccent
+                )
+            }
+        }
+
+        if (zipFile != null && entries.isEmpty()) {
+            Text(
+                text = stringResource(R.string.unzip_entries_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary
+            )
+        } else if (entries.isNotEmpty()) {
+            MeldAdaptiveChipRow(horizontalSpacing = 10.dp) {
+                TactileChipPill(
+                    label = stringResource(R.string.unzip_scope_all, entries.size),
+                    selected = selectedEntry == null,
+                    onClick = { onSelectEntry(null) }
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                entries.take(40).forEach { entry ->
+                    val isSelected = selectedEntry == entry.name
+                    val leaf = entry.name.substringAfterLast('/')
+                    TactileCard(
+                        backgroundColor = if (isSelected) colors.lavender else colors.surface,
+                        cornerRadius = 14.dp,
+                        elevationOffset = 1.dp,
+                        onClick = { onSelectEntry(if (isSelected) null else entry.name) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = leaf,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isSelected) colors.inkOnAccent else colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (leaf != entry.name) {
+                                    Text(
+                                        text = entry.name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isSelected) colors.inkOnAccent.copy(alpha = 0.78f) else colors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = SelectedFileInfo.formatByteCount(entry.sizeBytes),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = if (isSelected) colors.inkOnAccent else colors.textSecondary
+                                )
+                                if (isSelected) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = colors.inkOnAccent
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = colors.lavender,
+                                            modifier = Modifier.padding(3.dp).size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun GenericConversionTaskCard(
