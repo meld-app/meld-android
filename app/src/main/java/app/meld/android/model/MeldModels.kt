@@ -6,6 +6,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.meld.android.R
 import java.io.File
+import java.text.NumberFormat
 import java.util.Base64
 import java.util.Locale
 
@@ -1008,3 +1009,15 @@ enum class MeldThemeMode(@StringRes val labelRes: Int) {
             entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SYSTEM
     }
 }
+
+fun String.middleEllipsize(maxChars: Int = 34): String {
+    val trimmed = trim()
+    if (trimmed.length <= maxChars || maxChars < 7) return trimmed
+    val head = ((maxChars - 1) * 2 / 3).coerceAtLeast(3)
+    val tail = maxChars - 1 - head
+    return trimmed.take(head) + "…" + trimmed.takeLast(tail)
+}
+
+fun String.bidiIsolate(): String = if (isEmpty()) this else "\u2068$this\u2069"
+
+fun formatGroupedInt(value: Int): String = NumberFormat.getIntegerInstance().format(value)

@@ -24,9 +24,13 @@ object MeldAdaptiveLayout {
     const val MEDIUM_WIDTH_DP = 600f
     const val THREE_COLUMN_PANE_WIDTH_DP = 560f
     const val THREE_COLUMN_GRID_WIDTH_DP = 520f
-    const val LARGE_FONT_SCALE_THRESHOLD = 1.45f
+    const val LARGE_FONT_SCALE_THRESHOLD = 1.30f
+    const val NARROW_PHONE_WIDTH_DP = 360f
 
     fun isLargeFontScale(fontScale: Float): Boolean = fontScale >= LARGE_FONT_SCALE_THRESHOLD
+
+    fun isNarrowOrLargeFont(widthDp: Float, fontScale: Float): Boolean =
+        isLargeFontScale(fontScale) || widthDp < NARROW_PHONE_WIDTH_DP
 
     fun specForWindow(
         windowWidthDp: Float,
