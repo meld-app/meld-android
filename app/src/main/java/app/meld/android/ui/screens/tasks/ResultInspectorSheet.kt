@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,7 +74,8 @@ import kotlin.math.max
 internal fun ResultOutputInspectorSheet(
     result: ConversionResult,
     onDismiss: () -> Unit,
-    onCopyText: () -> Unit
+    onCopyText: () -> Unit,
+    onExtractZipEntry: (File, String) -> Unit = { _, _ -> }
 ) {
     val colors = meldColors
     val file = result.outputFile
@@ -227,6 +229,18 @@ internal fun ResultOutputInspectorSheet(
                                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                         color = colors.textSecondary
                                     )
+                                    if (!entry.isDirectory) {
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        TactilePillButton(
+                                            text = stringResource(R.string.inspector_extract_entry),
+                                            onClick = {
+                                                onDismiss()
+                                                onExtractZipEntry(file, entry.name)
+                                            },
+                                            backgroundColor = colors.lavender,
+                                            contentColor = colors.inkOnAccent
+                                        )
+                                    }
                                 }
                             }
                         }

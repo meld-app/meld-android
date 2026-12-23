@@ -687,5 +687,37 @@ object SampleFileFactory {
         out.write(data)
         out.write(crcBuf)
     }
+
+    /**
+     * Generates a compact 3-file sample .zip archive for immediate testing of UNZIP.
+     */
+    fun createSampleZip(dir: File): File {
+        dir.mkdirs()
+        val outFile = File(dir, "MELD_Sample_Bundle.zip")
+        val readmeBytes = (
+            "MELD Offline Studio — Sample Archive\n" +
+                "All decompression and archive inspection runs 100% locally with Zip Slip protection.\n"
+            ).toByteArray(Charsets.UTF_8)
+        val csvBytes = (
+            "Tool,Category,Offline\n" +
+                "Unzip Archive,Tables & ZIP,Yes\n" +
+                "HEIC Converter,Image Studio,Yes\n" +
+                "Merge PDF,PDF & Docs,Yes\n"
+            ).toByteArray(Charsets.UTF_8)
+        val pngBytes = encodeMinimalSamplePng(96, 96)
+
+        java.util.zip.ZipOutputStream(FileOutputStream(outFile)).use { zos ->
+            listOf(
+                "docs/readme.txt" to readmeBytes,
+                "metrics.csv" to csvBytes,
+                "assets/badge.png" to pngBytes
+            ).forEach { (entryPath, payload) ->
+                zos.putNextEntry(java.util.zip.ZipEntry(entryPath))
+                zos.write(payload)
+                zos.closeEntry()
+            }
+        }
+        return outFile
+    }
 }
 

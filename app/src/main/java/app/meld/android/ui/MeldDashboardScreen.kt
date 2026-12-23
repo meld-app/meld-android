@@ -132,6 +132,8 @@ data class MeldActions(
     val onUpdatePdfImageScope: (Boolean, Int) -> Unit = { _, _ -> },
     val onUpdatePptxImageScope: (Boolean, Int) -> Unit = { _, _ -> },
     val onUpdateChromaTolerance: (Int) -> Unit = {},
+    val onUpdateSelectedZipEntry: (String?) -> Unit = {},
+    val onExtractZipEntry: (File, String) -> Unit = { _, _ -> },
     val onUpdateRedactionZones: (List<RedactionRect>) -> Unit = {},
 
     // Settings
@@ -335,6 +337,7 @@ fun MeldAppRoot(
                                                     onUpdatePdfImageScope = actions.onUpdatePdfImageScope,
                                                     onUpdatePptxImageScope = actions.onUpdatePptxImageScope,
                                                     onUpdateChromaTolerance = actions.onUpdateChromaTolerance,
+                                                    onUpdateSelectedZipEntry = actions.onUpdateSelectedZipEntry,
                                                     onUpdateRedactionZones = actions.onUpdateRedactionZones,
                                                     onUseSampleForTool = { actions.onLoadCompatibleSample(route.tool) }
                                                 )
@@ -361,6 +364,7 @@ fun MeldAppRoot(
                                                 onDismissBanner = actions.onClearBanner,
                                                 onContinueTool = { nextTool -> actions.onContinueTool(route.conversion, nextTool) },
                                                 onSaveToDownloads = actions.onSaveToDownloads,
+                                                onExtractZipEntry = actions.onExtractZipEntry,
                                                 onOpenExternal = actions.onOpenExternal,
                                                 onRenameResult = { newBase -> actions.onRenameResult(route.conversion, newBase) },
                                                 onShowBanner = actions.onShowBanner,

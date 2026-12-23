@@ -40,25 +40,41 @@ object ImageEngine {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val source = ImageDecoder.createSource(inputFile)
-            return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val w = info.size.width
-                val h = info.size.height
-                val largest = max(w, h)
-                if (largest > maxDimension) {
-                    val ratio = maxDimension.toFloat() / largest.toFloat()
-                    decoder.setTargetSize(
-                        max(1, (w * ratio).toInt()),
-                        max(1, (h * ratio).toInt())
+            return runCatching {
+                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val w = info.size.width
+                    val h = info.size.height
+                    val largest = max(w, h)
+                    if (largest > maxDimension) {
+                        val ratio = maxDimension.toFloat() / largest.toFloat()
+                        decoder.setTargetSize(
+                            max(1, (w * ratio).toInt()),
+                            max(1, (h * ratio).toInt())
+                        )
+                    }
+                }
+            }.getOrElse { err ->
+                val ext = inputFile.extension.lowercase()
+                if (ext == "heic" || ext == "heif") {
+                    throw IllegalArgumentException(
+                        "Unable to decode HEIC/HEIF photo (${inputFile.name}): ${err.message ?: "unsupported codec"}.",
+                        err
                     )
                 }
+                throw err
             }
         }
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(inputFile.absolutePath, bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0) {
-            "Could not decode image dimensions: ${inputFile.name}"
+            val ext = inputFile.extension.lowercase()
+            if (ext == "heic" || ext == "heif") {
+                "HEIC/HEIF photos require Android 9 (API 28) or newer to decode cleanly: ${inputFile.name}"
+            } else {
+                "Could not decode image dimensions: ${inputFile.name}"
+            }
         }
 
         var sample = 1
@@ -501,14 +517,24 @@ object ImageEngine {
         val original = decodeNormalizedBitmap(inputFile)
         val w: Int
         val h: Int
+        val normalizedOutExt = outExt.ifBlank { "png" }
         try {
             w = original.width
             h = original.height
-            FileOutputStream(outputFile).use { original.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (normalizedOutExt == "jpg" || normalizedOutExt == "jpeg") {
+                val flat = flattenOnWhiteIfNeeded(original)
+                try {
+                    FileOutputStream(outputFile).use { flat.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                } finally {
+                    if (flat !== original) flat.recycle()
+                }
+            } else {
+                FileOutputStream(outputFile).use { original.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
         } finally {
             original.recycle()
         }
-        return "Stripped all EXIF & location metadata (${w}x${h} px clean PNG)"
+        return "Stripped all EXIF & location metadata (${w}x${h} px clean ${normalizedOutExt.uppercase()})"
     }
 
     /**

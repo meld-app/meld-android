@@ -20,6 +20,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlin.math.abs
 import kotlin.math.max
@@ -30,6 +31,9 @@ object MediaEngine {
 
     private const val MAX_TABULAR_BYTES = 10L * 1024L * 1024L
     private const val MAX_DECODED_PCM_BYTES = 32L * 1024L * 1024L
+    internal const val MAX_UNZIP_ENTRIES = 500
+    internal const val MAX_UNZIP_TOTAL_BYTES = 100L * 1024L * 1024L
+    private val WINDOWS_DRIVE_PREFIX_REGEX = Regex("^[A-Za-z]:.*")
     private val VALID_JSON_NUMBER_REGEX = Regex("^-?(0|[1-9]\\d*)(\\.\\d+)?([eE][+-]?\\d+)?$")
 
     private data class WaveMeta(
@@ -541,6 +545,167 @@ object MediaEngine {
      */
     fun packToZip(inputFile: File, outputFile: File): String =
         packEntriesToZip(listOf(ZipInputEntry(inputFile, inputFile.name)), outputFile)
+
+    data class ZipExtractResult(
+        val extractedFiles: List<File>,
+        val entryNames: List<String>,
+        val skippedDirectories: Int,
+        val totalBytes: Long
+    )
+
+    internal fun resolveSafeZipTarget(outputDir: File, entryName: String): File {
+        require(entryName.isNotBlank() && !entryName.contains('\u0000')) {
+            "Unsafe ZIP entry name: empty or invalid character"
+        }
+        val normalized = entryName.replace('\\', '/')
+        require(!normalized.startsWith("/") && !WINDOWS_DRIVE_PREFIX_REGEX.matches(normalized)) {
+            "Blocked unsafe ZIP path: $entryName"
+        }
+        val segments = normalized.trimEnd('/').split('/')
+        require(segments.isNotEmpty() && segments.none { it.isEmpty() || it == "." || it == ".." }) {
+            "Blocked Zip Slip traversal path: $entryName"
+        }
+        val destCanon = outputDir.canonicalFile
+        val candidate = File(destCanon, segments.joinToString(File.separator))
+        val candidateCanon = candidate.canonicalFile
+        val prefix = destCanon.path.let { if (it.endsWith(File.separator)) it else it + File.separator }
+        require(candidateCanon.path.startsWith(prefix)) {
+            "Blocked Zip Slip escape: $entryName"
+        }
+        return candidateCanon
+    }
+
+    /**
+     * Extracts entries from [zipFile] into [outputDir] with strict Zip Slip path canonicalization
+     * and decompressed size / entry-count safety bounds (`<= 500` entries, `<= 100 MB` streamed).
+     */
+    fun extractZipSafely(
+        zipFile: File,
+        outputDir: File,
+        selectedEntryName: String? = null,
+        onProgress: ((Int, Int) -> Unit)? = null
+    ): ZipExtractResult {
+        require(zipFile.exists() && zipFile.isFile) { "ZIP archive not found: ${zipFile.name}" }
+        outputDir.mkdirs()
+
+        val extracted = mutableListOf<File>()
+        val extractedNames = mutableListOf<String>()
+        var skippedDirs = 0
+        var totalBytes = 0L
+
+        ZipFile(zipFile).use { zf ->
+            val allEntries = mutableListOf<ZipEntry>()
+            val enumeration = zf.entries()
+            while (enumeration.hasMoreElements()) {
+                if (allEntries.size >= MAX_UNZIP_ENTRIES * 2) {
+                    throw IllegalArgumentException(
+                        "ZIP archive exceeds maximum inspectable limit ($MAX_UNZIP_ENTRIES files)."
+                    )
+                }
+                allEntries.add(enumeration.nextElement())
+            }
+
+            val targetEntries = if (selectedEntryName != null) {
+                allEntries.filter { !it.isDirectory && it.name == selectedEntryName }.also {
+                    require(it.isNotEmpty()) { "Selected archive entry not found: $selectedEntryName" }
+                }
+            } else {
+                allEntries
+            }
+
+            val fileEntries = targetEntries.filter { !it.isDirectory }
+            require(fileEntries.size <= MAX_UNZIP_ENTRIES) {
+                "Archive contains ${fileEntries.size} files (max $MAX_UNZIP_ENTRIES allowed)."
+            }
+            require(fileEntries.isNotEmpty()) {
+                "Archive contains no extractable files."
+            }
+
+            val buf = ByteArray(32 * 1024)
+            var processedFiles = 0
+            for (entry in targetEntries) {
+                if (entry.isDirectory) {
+                    skippedDirs++
+                    continue
+                }
+                val targetFile = resolveSafeZipTarget(outputDir, entry.name)
+                targetFile.parentFile?.mkdirs()
+
+                zf.getInputStream(entry).use { input ->
+                    BufferedOutputStream(FileOutputStream(targetFile)).use { output ->
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            totalBytes += read.toLong()
+                            if (totalBytes > MAX_UNZIP_TOTAL_BYTES) {
+                                runCatching { targetFile.delete() }
+                                throw IllegalArgumentException(
+                                    "Extracted ZIP size exceeds 100 MB safety limit."
+                                )
+                            }
+                            output.write(buf, 0, read)
+                        }
+                    }
+                }
+                processedFiles++
+                extracted.add(targetFile)
+                extractedNames.add(entry.name)
+                onProgress?.invoke(processedFiles, fileEntries.size)
+            }
+        }
+
+        return ZipExtractResult(
+            extractedFiles = extracted,
+            entryNames = extractedNames,
+            skippedDirectories = skippedDirs,
+            totalBytes = totalBytes
+        )
+    }
+
+    /**
+     * Safely extracts a single named entry from [zipFile] into [outputFile].
+     */
+    fun extractSingleZipEntry(
+        zipFile: File,
+        entryName: String,
+        outputFile: File
+    ): Long {
+        require(zipFile.exists() && zipFile.isFile) { "ZIP archive not found: ${zipFile.name}" }
+        val scratchParent = outputFile.parentFile ?: File(".")
+        scratchParent.mkdirs()
+        // Re-use Zip Slip path validator against entryName
+        resolveSafeZipTarget(scratchParent, entryName)
+
+        var totalBytes = 0L
+        var success = false
+        try {
+            ZipFile(zipFile).use { zf ->
+                val entry = zf.getEntry(entryName)
+                    ?: throw IllegalArgumentException("Entry not found in archive: $entryName")
+                require(!entry.isDirectory) { "Cannot extract folder as a single file: $entryName" }
+                val buf = ByteArray(32 * 1024)
+                zf.getInputStream(entry).use { input ->
+                    BufferedOutputStream(FileOutputStream(outputFile)).use { output ->
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            totalBytes += read.toLong()
+                            if (totalBytes > MAX_UNZIP_TOTAL_BYTES) {
+                                throw IllegalArgumentException("Extracted entry exceeds 100 MB safety limit.")
+                            }
+                            output.write(buf, 0, read)
+                        }
+                    }
+                }
+            }
+            success = true
+        } finally {
+            if (!success && outputFile.exists()) {
+                outputFile.delete()
+            }
+        }
+        return totalBytes
+    }
 
     internal fun extractAmplitudeEnvelopeFromFile(file: File, barCount: Int): FloatArray {
         val count = max(8, barCount)

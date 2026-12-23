@@ -1277,7 +1277,8 @@ internal fun decodePreviewBitmap(file: File, maxDim: Int = 1080): Bitmap? =
 
 internal data class ZipInspectEntry(
     val name: String,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val isDirectory: Boolean = false
 )
 
 internal fun readZipInspectEntries(zipFile: File, maxEntries: Int = 200): List<ZipInspectEntry> {
@@ -1286,7 +1287,13 @@ internal fun readZipInspectEntries(zipFile: File, maxEntries: Int = 200): List<Z
         ZipFile(zipFile).use { zf ->
             zf.entries().asSequence()
                 .take(maxEntries)
-                .map { entry -> ZipInspectEntry(entry.name, entry.size.coerceAtLeast(0L)) }
+                .map { entry ->
+                    ZipInspectEntry(
+                        name = entry.name,
+                        sizeBytes = entry.size.coerceAtLeast(0L),
+                        isDirectory = entry.isDirectory
+                    )
+                }
                 .toList()
         }
     }.getOrDefault(emptyList())

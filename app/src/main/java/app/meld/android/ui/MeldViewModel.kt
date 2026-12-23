@@ -1128,6 +1128,7 @@ class MeldViewModel : ViewModel() {
                             val imgFile = ensureImageInput(context, inputFile)
                             val inExt = imgFile.extension.lowercase()
                             val targetExt = when {
+                                inExt == "heic" || inExt == "heif" -> "jpg"
                                 !app.meld.android.engine.MeldNativeBridge.isAvailable -> "png"
                                 inExt == "jpg" || inExt == "jpeg" -> "jpg"
                                 inExt == "webp" -> "webp"
@@ -1271,6 +1272,75 @@ class MeldViewModel : ViewModel() {
                             batchRecordedInputSize = zipInputs.sumOf { it.file.length() }
                             MediaEngine.packEntriesToZip(zipInputs, outFile) { cur, tot ->
                                 reportProgress(ProgressUnit.ARCHIVE_FILE, cur, tot)
+                            }
+                        }
+                        MeldToolId.UNZIP -> {
+                            val zipFile = ensureZipInput(context, inputFile)
+                            val entryCount = java.util.zip.ZipFile(zipFile).use { zf ->
+                                var count = 0
+                                val en = zf.entries()
+                                while (en.hasMoreElements()) {
+                                    if (!en.nextElement().isDirectory) count++
+                                }
+                                count
+                            }
+                            val chosenEntry = opts.selectedZipEntry ?: if (entryCount == 1) {
+                                java.util.zip.ZipFile(zipFile).use { zf ->
+                                    val en = zf.entries()
+                                    var onlyName: String? = null
+                                    while (en.hasMoreElements()) {
+                                        val entry = en.nextElement()
+                                        if (!entry.isDirectory) {
+                                            onlyName = entry.name
+                                            break
+                                        }
+                                    }
+                                    onlyName
+                                }
+                            } else {
+                                null
+                            }
+
+                            if (chosenEntry != null) {
+                                val leaf = chosenEntry.substringAfterLast('/').substringAfterLast('\\')
+                                val entryExt = leaf.substringAfterLast('.', "").lowercase()
+                                val entryBase = leaf.substringBeforeLast('.').ifBlank { baseName }
+                                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                    .take(40)
+                                val extSuffix = if (VALID_EXT_REGEX.matches(entryExt)) ".$entryExt" else ""
+                                actualOutFile = File(outDir, "${entryBase}_unzip_${uniqueTag}${extSuffix}")
+                                val bytes = MediaEngine.extractSingleZipEntry(zipFile, chosenEntry, actualOutFile)
+                                context.getString(
+                                    R.string.vm_unzip_single,
+                                    leaf,
+                                    SelectedFileInfo.formatByteCount(bytes)
+                                )
+                            } else {
+                                val unpackedDir = File(outDir, "${baseName}_${tool.name.lowercase()}_${uniqueTag}_files")
+                                val res = MediaEngine.extractZipSafely(zipFile, unpackedDir) { cur, tot ->
+                                    reportProgress(ProgressUnit.ARCHIVE_FILE, cur, tot)
+                                }
+                                val totalFormatted = SelectedFileInfo.formatByteCount(res.totalBytes)
+                                val header = context.getString(
+                                    R.string.vm_unzip_manifest_header,
+                                    zipFile.name,
+                                    res.extractedFiles.size,
+                                    totalFormatted
+                                )
+                                val manifestText = buildString {
+                                    append(header)
+                                    res.entryNames.zip(res.extractedFiles).forEachIndexed { idx, (entryName, extractedFile) ->
+                                        append(
+                                            "${idx + 1}. $entryName (${SelectedFileInfo.formatByteCount(extractedFile.length())})\n"
+                                        )
+                                    }
+                                }
+                                actualOutFile.writeText(manifestText)
+                                context.getString(
+                                    R.string.vm_unzip_all,
+                                    res.extractedFiles.size,
+                                    totalFormatted
+                                )
                             }
                         }
 
@@ -1488,26 +1558,126 @@ class MeldViewModel : ViewModel() {
 
     fun saveToDownloads(context: Context, file: File) {
         viewModelScope.launch {
-            val savedPath = withContext(Dispatchers.IO) { persistToDownloads(context, file) }
+            val message = withContext(Dispatchers.IO) {
+                val unpackedDir = if (file.extension.lowercase() == "txt") {
+                    File(file.parentFile, "${file.nameWithoutExtension}_files").takeIf { it.isDirectory }
+                } else {
+                    null
+                }
+                if (unpackedDir != null) {
+                    val extractedFiles = unpackedDir.walkTopDown().filter { it.isFile }.toList()
+                    if (extractedFiles.isNotEmpty()) {
+                        val subFolder = file.nameWithoutExtension
+                        var savedCount = 0
+                        extractedFiles.forEach { child ->
+                            val rel = runCatching {
+                                child.relativeTo(unpackedDir).parent?.replace(File.separatorChar, '/')
+                            }.getOrNull()
+                            val relativeSub = if (rel.isNullOrBlank()) subFolder else "$subFolder/$rel"
+                            if (persistToDownloads(context, child, subFolder = relativeSub) != null) {
+                                savedCount++
+                            }
+                        }
+                        return@withContext if (savedCount > 0) {
+                            context.getString(R.string.vm_saved_folder_to, savedCount, "Downloads/MELD/$subFolder")
+                        } else {
+                            context.getString(R.string.vm_saved_locally_share)
+                        }
+                    }
+                }
+                val savedPath = persistToDownloads(context, file)
+                if (savedPath != null) {
+                    context.getString(R.string.vm_saved_to, savedPath)
+                } else {
+                    context.getString(R.string.vm_saved_locally_share)
+                }
+            }
             _uiState.update {
                 it.copy(
-                    bannerMessage = if (savedPath != null) {
-                        context.getString(R.string.vm_saved_to, savedPath)
-                    } else {
-                        context.getString(R.string.vm_saved_locally_share)
-                    },
+                    bannerMessage = message,
                     isBannerError = false
                 )
             }
         }
     }
 
-    private fun persistToDownloads(context: Context, file: File): String? {
+    fun extractZipEntryFromInspector(context: Context, zipFile: File, entryName: String) {
+        if (!zipFile.isFile) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isProcessing = true, bannerMessage = null, isBannerError = false) }
+            val outcome = runCatching {
+                withContext(Dispatchers.IO) {
+                    val startMs = System.currentTimeMillis()
+                    val outDir = File(context.cacheDir, "outputs").apply { mkdirs() }
+                    val leaf = entryName.substringAfterLast('/').substringAfterLast('\\')
+                    val entryExt = leaf.substringAfterLast('.', "").lowercase()
+                    val entryBase = leaf.substringBeforeLast('.').ifBlank { "extracted" }
+                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        .take(40)
+                    val uniqueTag = System.currentTimeMillis() % 100000L
+                    val extSuffix = if (VALID_EXT_REGEX.matches(entryExt)) ".$entryExt" else ""
+                    val outFile = File(outDir, "${entryBase}_unzip_${uniqueTag}${extSuffix}")
+                    val bytes = MediaEngine.extractSingleZipEntry(zipFile, entryName, outFile)
+                    val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                    val summary = context.getString(
+                        R.string.vm_unzip_single,
+                        leaf,
+                        SelectedFileInfo.formatByteCount(bytes)
+                    )
+                    ConversionResult(
+                        tool = MeldToolId.UNZIP,
+                        outputFile = outFile,
+                        inputSizeBytes = zipFile.length(),
+                        outputSizeBytes = outFile.length(),
+                        summary = context.getString(R.string.vm_result_summary_with_duration, summary, elapsed),
+                        durationMs = elapsed
+                    )
+                }
+            }
+            outcome.onSuccess { result ->
+                val updatedRecents = (
+                    listOf(result) + _uiState.value.recentResults.filterNot {
+                        it.outputFile.absolutePath == result.outputFile.absolutePath
+                    }
+                    ).take(12)
+                val cacheBytes = withContext(Dispatchers.IO) {
+                    persistRecentResultsLocked(context.applicationContext, updatedRecents)
+                    computeCachedStorageBytes(context.applicationContext)
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        isProcessing = false,
+                        route = MeldScreenRoute.Result(result),
+                        recentResults = updatedRecents,
+                        cachedStorageBytes = cacheBytes,
+                        bannerMessage = null,
+                        isBannerError = false
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isProcessing = false,
+                        bannerMessage = err.message ?: context.getString(R.string.vm_err_running_tool, context.getString(MeldToolId.UNZIP.titleRes)),
+                        isBannerError = true
+                    )
+                }
+            }
+        }
+    }
+
+    private fun persistToDownloads(context: Context, file: File, subFolder: String? = null): String? {
+        val relativeDir = if (subFolder.isNullOrBlank()) {
+            "${Environment.DIRECTORY_DOWNLOADS}/MELD"
+        } else {
+            "${Environment.DIRECTORY_DOWNLOADS}/MELD/$subFolder"
+        }
+        val displayFolder = if (subFolder.isNullOrBlank()) "Downloads/MELD" else "Downloads/MELD/$subFolder"
         return runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, file.name)
-                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/MELD")
+                    put(MediaStore.Downloads.RELATIVE_PATH, relativeDir)
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }
                 val resolver = context.contentResolver
@@ -1519,17 +1689,19 @@ class MeldViewModel : ViewModel() {
                     values.clear()
                     values.put(MediaStore.Downloads.IS_PENDING, 0)
                     resolver.update(uri, values, null, null)
-                    "Downloads/MELD/${file.name}"
+                    "$displayFolder/${file.name}"
                 } else null
             } else {
                 @Suppress("DEPRECATION")
-                val dir = File(
+                val baseDir = File(
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
                     "MELD"
-                ).apply { mkdirs() }
+                )
+                val dir = if (subFolder.isNullOrBlank()) baseDir else File(baseDir, subFolder)
+                dir.mkdirs()
                 val dest = File(dir, file.name)
                 file.copyTo(dest, overwrite = true)
-                "Downloads/MELD/${file.name}"
+                "$displayFolder/${file.name}"
             }
         }.getOrNull()
     }
@@ -1565,7 +1737,8 @@ class MeldViewModel : ViewModel() {
             pageRangeEnd = end,
             pdfImagePage = clampedPdfImagePage,
             pptxImageSlide = clampedPptxImageSlide,
-            targetKb = sensibleTargetKb
+            targetKb = sensibleTargetKb,
+            selectedZipEntry = null
         )
     }
 
@@ -1600,10 +1773,10 @@ class MeldViewModel : ViewModel() {
             MeldCategory.SLIDES -> SampleFileFactory.createSamplePptx(sampleDir)
             MeldCategory.AUDIO_VIDEO -> SampleFileFactory.createSampleAudioWav(sampleDir)
             MeldCategory.DATA_TABLES -> {
-                if (tool == MeldToolId.PACK_ZIP) {
-                    SampleFileFactory.createSamplePdf(sampleDir)
-                } else {
-                    SampleFileFactory.createSampleCsv(sampleDir)
+                when (tool) {
+                    MeldToolId.PACK_ZIP -> SampleFileFactory.createSamplePdf(sampleDir)
+                    MeldToolId.UNZIP -> SampleFileFactory.createSampleZip(sampleDir)
+                    else -> SampleFileFactory.createSampleCsv(sampleDir)
                 }
             }
             MeldCategory.ALL -> SampleFileFactory.createSampleImage(sampleDir)
@@ -1659,10 +1832,18 @@ class MeldViewModel : ViewModel() {
 
     private fun ensureImageInput(context: Context, file: File): File {
         val ext = file.extension.lowercase()
-        return if (ext in setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif") && file.isFile) {
+        return if (ext in setOf("png", "jpg", "jpeg", "webp", "bmp", "tiff", "tif", "heic", "heif") && file.isFile) {
             file
         } else {
             SampleFileFactory.createSampleImage(File(context.cacheDir, "samples").apply { mkdirs() })
+        }
+    }
+
+    private fun ensureZipInput(context: Context, file: File): File {
+        return if (file.extension.lowercase() == "zip" && file.isFile) {
+            file
+        } else {
+            SampleFileFactory.createSampleZip(File(context.cacheDir, "samples").apply { mkdirs() })
         }
     }
 

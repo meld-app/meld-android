@@ -92,6 +92,7 @@ fun MeldResultScreen(
     onDismissBanner: () -> Unit = {},
     onContinueTool: (MeldToolId) -> Unit,
     onSaveToDownloads: (File) -> Unit,
+    onExtractZipEntry: (File, String) -> Unit = { _, _ -> },
     onOpenExternal: (File) -> Unit = {},
     onRenameResult: (String) -> Unit = {},
     onShowBanner: (String, Boolean) -> Unit = { _, _ -> },
@@ -446,7 +447,8 @@ fun MeldResultScreen(
         ResultOutputInspectorSheet(
             result = result,
             onDismiss = { showInspectorSheet = false },
-            onCopyText = copyTextToClipboard
+            onCopyText = copyTextToClipboard,
+            onExtractZipEntry = onExtractZipEntry
         )
     }
 }
