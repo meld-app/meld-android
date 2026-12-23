@@ -708,4 +708,11 @@ class MeldEngineUnitTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun sanitizeOutputBaseName_stripsPathTraversalAndUnsafeCharacters() {
+        assertEquals("Quarterly_Report_v2", app.meld.android.model.ConversionResult.sanitizeOutputBaseName("  Quarterly/Report:v2*  "))
+        assertEquals("clean_name", app.meld.android.model.ConversionResult.sanitizeOutputBaseName("..clean  name.."))
+        assertEquals("", app.meld.android.model.ConversionResult.sanitizeOutputBaseName("///...***"))
+    }
 }

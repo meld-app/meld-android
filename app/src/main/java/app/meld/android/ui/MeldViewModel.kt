@@ -353,6 +353,65 @@ class MeldViewModel : ViewModel() {
         _uiState.update { it.copy(bannerMessage = null, isBannerError = false) }
     }
 
+    fun showBanner(message: String, isError: Boolean = false) {
+        _uiState.update { it.copy(bannerMessage = message, isBannerError = isError) }
+    }
+
+    fun renameResultOutput(context: Context, conversion: ConversionResult, rawNewBaseName: String) {
+        val currentFile = conversion.outputFile
+        if (!currentFile.exists()) return
+        val sanitizedBase = ConversionResult.sanitizeOutputBaseName(rawNewBaseName)
+        if (sanitizedBase.isBlank()) {
+            showBanner(context.getString(R.string.vm_err_rename_invalid), isError = true)
+            return
+        }
+        val ext = currentFile.extension
+        val targetName = if (ext.isNotBlank()) "$sanitizedBase.$ext" else sanitizedBase
+        if (targetName == currentFile.name) return
+
+        val parentDir = currentFile.parentFile ?: return
+        val targetFile = File(parentDir, targetName)
+        if (targetFile.exists()) {
+            showBanner(context.getString(R.string.vm_err_rename_exists, targetName), isError = true)
+            return
+        }
+
+        viewModelScope.launch {
+            val renamed = withContext(Dispatchers.IO) { currentFile.renameTo(targetFile) }
+            if (!renamed) {
+                showBanner(context.getString(R.string.vm_err_rename_invalid), isError = true)
+                return@launch
+            }
+            val updated = conversion.copy(
+                outputFile = targetFile,
+                outputSizeBytes = targetFile.length()
+            )
+            val appContext = context.applicationContext
+            val updatedRecents = _uiState.value.recentResults.map { item ->
+                if (item.outputFile.absolutePath == currentFile.absolutePath) updated else item
+            }
+            withContext(Dispatchers.IO) {
+                appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_RECENT_RESULTS, ConversionResult.serializeList(updatedRecents))
+                    .apply()
+            }
+            _uiState.update { state ->
+                val newRoute = if ((state.route as? MeldScreenRoute.Result)?.conversion?.outputFile?.absolutePath == currentFile.absolutePath) {
+                    MeldScreenRoute.Result(updated)
+                } else {
+                    state.route
+                }
+                state.copy(
+                    route = newRoute,
+                    recentResults = updatedRecents,
+                    bannerMessage = context.getString(R.string.vm_renamed_to, targetFile.name),
+                    isBannerError = false
+                )
+            }
+        }
+    }
+
     fun cancelActiveTask() {
         activeToolJob?.cancel()
         activeToolJob = null

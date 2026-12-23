@@ -96,6 +96,9 @@ fun MeldAppRoot(
     onCancelProcessing: () -> Unit = {},
     onContinueTool: (app.meld.android.model.ConversionResult, MeldToolId) -> Unit,
     onSaveToDownloads: (File) -> Unit,
+    onOpenExternal: (File) -> Unit = {},
+    onRenameResult: (app.meld.android.model.ConversionResult, String) -> Unit = { _, _ -> },
+    onShowBanner: (String, Boolean) -> Unit = { _, _ -> },
     onShareResult: (File) -> Unit,
     onUpdateTargetKb: (Int) -> Unit,
     onUpdateResizePercent: (Int) -> Unit,
@@ -343,9 +346,14 @@ fun MeldAppRoot(
                                             MeldResultScreen(
                                                 result = route.conversion,
                                                 bannerMessage = uiState.bannerMessage,
+                                                isBannerError = uiState.isBannerError,
                                                 onClose = onNavigateHome,
+                                                onDismissBanner = onClearBanner,
                                                 onContinueTool = { nextTool -> onContinueTool(route.conversion, nextTool) },
                                                 onSaveToDownloads = onSaveToDownloads,
+                                                onOpenExternal = onOpenExternal,
+                                                onRenameResult = { newBase -> onRenameResult(route.conversion, newBase) },
+                                                onShowBanner = onShowBanner,
                                                 onShare = onShareResult
                                             )
                                         }

@@ -214,7 +214,25 @@
     <string name="cd_result_preview">Result preview</string>
     <string name="keep_going_label">Keep going</string>
     <string name="action_save">Save</string>
+    <string name="action_open">Open</string>
     <string name="action_share">Share</string>
+    <string name="action_inspect">Inspect</string>
+    <string name="action_copy_text">Copy text</string>
+    <string name="cd_rename_file">Rename output</string>
+    <string name="rename_dialog_title">Rename output file</string>
+    <string name="rename_dialog_label">Filename (extension stays .%1$s)</string>
+    <string name="rename_dialog_confirm">Rename</string>
+    <string name="inspector_title_text">Text Inspector (%1$s)</string>
+    <string name="inspector_title_zip">Archive Contents (%1$s)</string>
+    <string name="inspector_title_pdf">PDF Page Viewer (%1$s)</string>
+    <string name="inspector_title_pptx">Slide Viewer (%1$s)</string>
+    <string name="inspector_title_image">Image Inspector (%1$s)</string>
+    <string name="inspector_page_counter">Page %1$d of %2$d</string>
+    <string name="inspector_slide_counter">Slide %1$d of %2$d</string>
+    <string name="inspector_zip_summary">%1$d entries · %2$s uncompressed</string>
+    <string name="inspector_truncated_note">Showing first 64 KB — tap Share or Open to inspect the full file.</string>
+    <string name="cd_prev_page">Previous</string>
+    <string name="cd_next_page">Next</string>
 
     <!-- Rich Output Previews & Tool Animation Stages -->
     <plurals name="preview_zip_items">
@@ -251,6 +269,11 @@
     <string name="vm_err_running_tool">Something went wrong while running %1$s.</string>
     <string name="vm_saved_to">Saved to %1$s</string>
     <string name="vm_saved_locally_share">Saved locally — tap Share to export</string>
+    <string name="vm_copied_output_text">Copied output text to clipboard</string>
+    <string name="vm_renamed_to">Renamed output to %1$s</string>
+    <string name="vm_err_rename_invalid">Enter a valid filename (letters, numbers, -, _).</string>
+    <string name="vm_err_rename_exists">A file named %1$s already exists.</string>
+    <string name="vm_err_no_viewer">No app found on device to open .%1$s files</string>
     <string name="vm_pptx_pdf_embedded">Exported %1$d slides (%2$dx%3$d pt) with %4$d embedded font(s); source untouched</string>
     <string name="vm_pptx_pdf_mapped">Exported %1$d slides (%2$dx%3$d pt) · Font families mapped cleanly; source untouched</string>
     <string name="vm_pptx_image_rendered">Rendered slide 1 of %1$d to %2$s without altering deck</string>
