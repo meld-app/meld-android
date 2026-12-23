@@ -9,7 +9,11 @@ import app.meld.android.engine.ImageEngine
 import app.meld.android.engine.MediaEngine
 import app.meld.android.engine.PptxEngine
 import app.meld.android.engine.SampleFileFactory
+import app.meld.android.model.PdfOrganizePageSpec
 import app.meld.android.model.RedactionRect
+import app.meld.android.model.SignaturePlacement
+import app.meld.android.model.SignaturePoint
+import app.meld.android.model.SignatureStroke
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -281,5 +285,55 @@ class MeldEnginesInstrumentedTest {
         val singleBytes = MediaEngine.extractSingleZipEntry(sampleZip, "metrics.csv", singleCsv)
         assertTrue(singleBytes > 0L)
         assertTrue(singleCsv.readText().contains("Unzip Archive"))
+    }
+
+    @Test
+    fun organizeSignAndPerPageRedact_pdfEnginesWorkOnDevice() {
+        val samplePdf = SampleFileFactory.createSamplePdf(tempDir)
+        assertEquals(4, DocumentEngine.countPdfPages(samplePdf))
+
+        val organizedPdf = File(tempDir, "organized.pdf")
+        val orgSummary = DocumentEngine.organizePdfPages(
+            inputFile = samplePdf,
+            pages = listOf(
+                PdfOrganizePageSpec(originalPage1Based = 3, rotationDeg = 90),
+                PdfOrganizePageSpec(originalPage1Based = 1, rotationDeg = 0)
+            ),
+            outputFile = organizedPdf
+        )
+        assertEquals(2, DocumentEngine.countPdfPages(organizedPdf))
+        assertTrue(orgSummary.contains("2 page"))
+
+        val signedPdf = File(tempDir, "signed.pdf")
+        val signSummary = DocumentEngine.signPdf(
+            inputFile = samplePdf,
+            outputFile = signedPdf,
+            strokes = listOf(
+                SignatureStroke(
+                    listOf(
+                        SignaturePoint(0.1f, 0.7f),
+                        SignaturePoint(0.5f, 0.3f),
+                        SignaturePoint(0.9f, 0.6f)
+                    )
+                )
+            ),
+            typedName = "Om Rajput",
+            placement = SignaturePlacement.BOTTOM_RIGHT,
+            targetPage1Based = 2,
+            applyToAllPages = false
+        )
+        assertEquals(4, DocumentEngine.countPdfPages(signedPdf))
+        assertTrue(signSummary.contains("page 2"))
+
+        val redactedSingle = File(tempDir, "redacted_p2_only.pdf")
+        val redactSummary = DocumentEngine.redactAndFlattenPdf(
+            inputFile = samplePdf,
+            outputFile = redactedSingle,
+            redactionZones = listOf(RedactionRect(0.10f, 0.24f, 0.90f, 0.34f)),
+            targetPage1Based = 2,
+            applyToAllPages = false
+        )
+        assertEquals(4, DocumentEngine.countPdfPages(redactedSingle))
+        assertTrue(redactSummary.contains("page 2"))
     }
 }

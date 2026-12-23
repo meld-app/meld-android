@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -503,6 +505,99 @@ class MeldMainActivityUiTest {
             }
             repeat(8) { composeRule.mainClock.advanceTimeBy(80L) }
             composeRule.onNodeWithText(context.getString(R.string.tool_unzip_result)).assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun mainActivity_organizeAndSignPdfWorkEndToEnd() {
+        val context = composeRule.activity
+        composeRule.waitForIdle()
+
+        // 1. Organize PDF: rotate page 1, delete one page (4 -> 3), save
+        composeRule.onNode(navTabMatcher(context, R.string.nav_tools)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.search_tools_placeholder))
+            .performTextInput("Organize")
+        composeRule.waitForIdle()
+        Espresso.closeSoftKeyboard()
+        composeRule.waitForIdle()
+
+        val organizeCard = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+            .and(hasText(context.getString(R.string.tool_pdf_organize_title)))
+        composeRule.onNode(organizeCard).performScrollTo()
+        composeRule.waitForIdle()
+
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.onNode(organizeCard).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.mainClock.advanceTimeBy(80L)
+                composeRule.onAllNodesWithText(context.getString(R.string.organize_cta_pages, 4))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            repeat(6) { composeRule.mainClock.advanceTimeBy(80L) }
+
+            composeRule.onAllNodesWithContentDescription(
+                context.getString(R.string.cd_delete_page)
+            ).onFirst().performClick()
+            repeat(6) { composeRule.mainClock.advanceTimeBy(80L) }
+
+            composeRule.onNodeWithText(context.getString(R.string.organize_cta_pages, 3)).performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.mainClock.advanceTimeBy(100L)
+                composeRule.onAllNodesWithText(context.getString(R.string.result_heading))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            repeat(8) { composeRule.mainClock.advanceTimeBy(80L) }
+            composeRule.onNodeWithText(context.getString(R.string.tool_pdf_organize_result)).assertIsDisplayed()
+
+            composeRule.onNodeWithContentDescription(context.getString(R.string.cd_close)).performClick()
+            repeat(8) { composeRule.mainClock.advanceTimeBy(80L) }
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        // 2. Sign PDF: CTA starts disabled until typed name or stroke is added
+        composeRule.onNodeWithText("Organize").performTextReplacement("Sign PDF")
+        composeRule.waitForIdle()
+        Espresso.closeSoftKeyboard()
+        composeRule.waitForIdle()
+
+        val signCard = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+            .and(hasText(context.getString(R.string.tool_sign_pdf_title)))
+        composeRule.onNode(signCard).performScrollTo()
+        composeRule.waitForIdle()
+
+        val signCta = context.getString(R.string.tool_sign_pdf_cta)
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.onNode(signCard).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.mainClock.advanceTimeBy(80L)
+                composeRule.onAllNodesWithText(signCta)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            repeat(12) { composeRule.mainClock.advanceTimeBy(80L) }
+
+            composeRule.onNodeWithText(signCta).assertIsNotEnabled()
+            val typedLabel = context.getString(R.string.sign_typed_label)
+            composeRule.onNodeWithText(typedLabel).performScrollTo()
+            composeRule.onNodeWithText(typedLabel).performTextInput("Om Rajput")
+            repeat(4) { composeRule.mainClock.advanceTimeBy(80L) }
+            Espresso.closeSoftKeyboard()
+            repeat(4) { composeRule.mainClock.advanceTimeBy(80L) }
+
+            composeRule.onNodeWithText(signCta).assertIsEnabled()
+            composeRule.onNodeWithText(signCta).performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.mainClock.advanceTimeBy(100L)
+                composeRule.onAllNodesWithText(context.getString(R.string.result_heading))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            repeat(8) { composeRule.mainClock.advanceTimeBy(80L) }
+            composeRule.onNodeWithText(context.getString(R.string.tool_sign_pdf_result)).assertIsDisplayed()
         } finally {
             composeRule.mainClock.autoAdvance = true
         }

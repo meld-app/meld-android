@@ -31,6 +31,14 @@ object MeldNativeBridge {
     private external fun nativeSanitizePdf(inputPath: String, outputPath: String): Int
 
     @JvmStatic
+    private external fun nativeOrganizePdf(
+        inputPath: String,
+        pages1Based: IntArray,
+        rotationsDeg: IntArray,
+        outputPath: String
+    ): Int
+
+    @JvmStatic
     private external fun nativeStripImageMetadataLossless(
         inputPath: String,
         outputPath: String
@@ -75,6 +83,24 @@ object MeldNativeBridge {
         if (!isAvailable) return null
         return runCatching {
             val pages = nativeSanitizePdf(inputFile.absolutePath, outputFile.absolutePath)
+            if (pages > 0 && outputFile.isFile && outputFile.length() > 0L) pages else null
+        }.getOrNull()
+    }
+
+    fun organizePdf(
+        inputFile: File,
+        pages1Based: IntArray,
+        rotationsDeg: IntArray,
+        outputFile: File
+    ): Int? {
+        if (!isAvailable || pages1Based.isEmpty() || pages1Based.size != rotationsDeg.size) return null
+        return runCatching {
+            val pages = nativeOrganizePdf(
+                inputFile.absolutePath,
+                pages1Based,
+                rotationsDeg,
+                outputFile.absolutePath
+            )
             if (pages > 0 && outputFile.isFile && outputFile.length() > 0L) pages else null
         }.getOrNull()
     }

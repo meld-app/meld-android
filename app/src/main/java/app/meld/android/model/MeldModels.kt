@@ -326,6 +326,28 @@ enum class MeldToolId(
         supportedExtensions = setOf("pdf"),
         outputExtension = "pdf"
     ),
+    PDF_ORGANIZE(
+        titleRes = R.string.tool_pdf_organize_title,
+        badgeRes = R.string.tool_pdf_organize_badge,
+        subtitleRes = R.string.tool_pdf_organize_subtitle,
+        ctaLabelRes = R.string.tool_pdf_organize_cta,
+        resultHeadlineRes = R.string.tool_pdf_organize_result,
+        mode = MeldMode.TOOLS,
+        category = MeldCategory.PDF_DOCS,
+        supportedExtensions = setOf("pdf"),
+        outputExtension = "pdf"
+    ),
+    SIGN_PDF(
+        titleRes = R.string.tool_sign_pdf_title,
+        badgeRes = R.string.tool_sign_pdf_badge,
+        subtitleRes = R.string.tool_sign_pdf_subtitle,
+        ctaLabelRes = R.string.tool_sign_pdf_cta,
+        resultHeadlineRes = R.string.tool_sign_pdf_result,
+        mode = MeldMode.TOOLS,
+        category = MeldCategory.PDF_DOCS,
+        supportedExtensions = setOf("pdf"),
+        outputExtension = "pdf"
+    ),
 
     // ========================
     // AUDIO, TABLES & ARCHIVE
@@ -591,6 +613,8 @@ enum class MeldToolId(
         REDACT -> setOf("pdf", "redact", "sanitize", "privacy", "flatten")
         PDF_MERGE -> setOf("pdf", "merge", "combine", "join")
         STRIP_PDF_META -> setOf("pdf", "sanitize", "metadata", "exif", "privacy")
+        PDF_ORGANIZE -> setOf("pdf", "organize", "reorder", "rotate", "delete", "pages", "arrange")
+        SIGN_PDF -> setOf("pdf", "sign", "signature", "initials", "approve")
         VISUALIZE -> setOf("audio", "wav", "waveform", "sound", "png")
         SPEED_2X -> setOf("audio", "wav", "speed", "2x", "sound")
         SHEET_TO_PDF -> setOf("csv", "tsv", "table", "spreadsheet", "pdf")
@@ -631,6 +655,32 @@ data class RedactionRect(
     val label: String = ""
 )
 
+data class PdfOrganizePageSpec(
+    val originalPage1Based: Int,
+    val rotationDeg: Int = 0
+)
+
+data class SignaturePoint(
+    val x: Float,
+    val y: Float
+)
+
+data class SignatureStroke(
+    val points: List<SignaturePoint>
+)
+
+enum class SignaturePlacement(
+    @StringRes val labelRes: Int,
+    val leftNorm: Float,
+    val topNorm: Float,
+    val widthNorm: Float,
+    val heightNorm: Float
+) {
+    BOTTOM_RIGHT(R.string.sign_place_bottom_right, 0.56f, 0.80f, 0.34f, 0.11f),
+    BOTTOM_CENTER(R.string.sign_place_bottom_center, 0.33f, 0.80f, 0.34f, 0.11f),
+    BOTTOM_LEFT(R.string.sign_place_bottom_left, 0.10f, 0.80f, 0.34f, 0.11f)
+}
+
 enum class ProgressUnit {
     PAGE,
     SLIDE,
@@ -663,6 +713,14 @@ data class ToolOptions(
     val pptxImageSlide: Int = 1,
     val chromaTolerance: Int = 42,
     val selectedZipEntry: String? = null,
+    val organizePages: List<PdfOrganizePageSpec> = emptyList(),
+    val signatureStrokes: List<SignatureStroke> = emptyList(),
+    val signatureTypedName: String = "",
+    val signatureTargetPage: Int = 1,
+    val signatureAllPages: Boolean = false,
+    val signaturePlacement: SignaturePlacement = SignaturePlacement.BOTTOM_RIGHT,
+    val redactTargetPage: Int = 1,
+    val redactAllPages: Boolean = true,
     val redactionZones: List<RedactionRect> = listOf(
         RedactionRect(0.10f, 0.24f, 0.90f, 0.34f)
     )

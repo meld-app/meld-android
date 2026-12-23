@@ -224,3 +224,117 @@ pub fn sanitize_pdf(input_path: &str, output_path: &str) -> Result<usize, String
 
     Ok(page_count)
 }
+
+/// Losslessly reorders, rotates (0/90/180/270 deg), and deletes pages from a PDF
+/// while keeping original vector fonts, text streams, and graphics intact.
+pub fn organize_pdf(
+    input_path: &str,
+    one_based_pages: &[u32],
+    rotations_deg: &[i32],
+    output_path: &str,
+) -> Result<usize, String> {
+    if one_based_pages.is_empty() {
+        return Err("Select at least 1 page to keep".to_string());
+    }
+    if one_based_pages.len() != rotations_deg.len() {
+        return Err("Page selection and rotation arrays must have equal length".to_string());
+    }
+
+    let mut doc = Document::load(input_path)
+        .map_err(|e| format!("Failed to load PDF '{}': {}", input_path, e))?;
+    if doc.is_encrypted() {
+        return Err("Encrypted PDF requires raster fallback".to_string());
+    }
+
+    let page_map: BTreeMap<u32, ObjectId> = doc.get_pages();
+    if page_map.is_empty() {
+        return Err("PDF contains zero pages".to_string());
+    }
+
+    // Materialize inherited attributes up front before rewriting the /Pages hierarchy.
+    let mut base_attrs: BTreeMap<u32, (i64, Vec<(&'static [u8], Object)>)> = BTreeMap::new();
+    for (&page_num, &page_id) in &page_map {
+        let mut attrs = Vec::new();
+        for key in [b"MediaBox".as_slice(), b"CropBox".as_slice(), b"Resources".as_slice()] {
+            if let Some(val) = resolve_inherited_attr(&doc, page_id, key) {
+                attrs.push((key, val));
+            }
+        }
+        let base_rot = resolve_inherited_attr(&doc, page_id, b"Rotate")
+            .and_then(|o| o.as_i64().ok())
+            .unwrap_or(0);
+        base_attrs.insert(page_num, (base_rot, attrs));
+    }
+
+    let pages_id = doc.new_object_id();
+    let mut new_kids: Vec<Object> = Vec::with_capacity(one_based_pages.len());
+    let mut used_ids = std::collections::HashSet::new();
+
+    for (&page_num, &delta_rot) in one_based_pages.iter().zip(rotations_deg.iter()) {
+        let Some(&orig_id) = page_map.get(&page_num) else {
+            return Err(format!("Page number {} is out of range", page_num));
+        };
+        let (base_rot, attrs) = base_attrs
+            .get(&page_num)
+            .ok_or_else(|| format!("Missing metadata for page {}", page_num))?;
+
+        let target_id = if used_ids.insert(orig_id) {
+            orig_id
+        } else {
+            let cloned_obj = doc
+                .get_object(orig_id)
+                .map_err(|e| format!("Failed to read page {}: {}", page_num, e))?
+                .clone();
+            doc.add_object(cloned_obj)
+        };
+
+        let normalized_rot = (*base_rot + (delta_rot as i64)).rem_euclid(360);
+        if let Ok(Object::Dictionary(dict)) = doc.get_object_mut(target_id) {
+            for (k, v) in attrs {
+                if !dict.has(k) {
+                    dict.set(*k, v.clone());
+                }
+            }
+            dict.set("Parent", Object::Reference(pages_id));
+            if normalized_rot == 0 {
+                dict.remove(b"Rotate");
+            } else {
+                dict.set("Rotate", Object::Integer(normalized_rot));
+            }
+        }
+        new_kids.push(Object::Reference(target_id));
+    }
+
+    let kept_count = new_kids.len();
+    let mut pages_dict = Dictionary::new();
+    pages_dict.set("Type", Object::Name(b"Pages".to_vec()));
+    pages_dict.set("Kids", Object::Array(new_kids));
+    pages_dict.set("Count", Object::Integer(kept_count as i64));
+    doc.objects.insert(pages_id, Object::Dictionary(pages_dict));
+
+    let catalog_id = doc
+        .trailer
+        .get(b"Root")
+        .ok()
+        .and_then(|o| o.as_reference().ok());
+    if let Some(cid) = catalog_id {
+        if let Ok(Object::Dictionary(catalog_dict)) = doc.get_object_mut(cid) {
+            catalog_dict.set("Pages", Object::Reference(pages_id));
+        }
+    } else {
+        let new_catalog_id = doc.new_object_id();
+        let mut catalog_dict = Dictionary::new();
+        catalog_dict.set("Type", Object::Name(b"Catalog".to_vec()));
+        catalog_dict.set("Pages", Object::Reference(pages_id));
+        doc.objects.insert(new_catalog_id, Object::Dictionary(catalog_dict));
+        doc.trailer.set("Root", Object::Reference(new_catalog_id));
+    }
+
+    doc.prune_objects();
+    doc.renumber_objects();
+    doc.compress();
+    doc.save(output_path)
+        .map_err(|e| format!("Failed to save organized PDF: {}", e))?;
+
+    Ok(kept_count)
+}

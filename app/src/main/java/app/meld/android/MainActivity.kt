@@ -214,6 +214,25 @@ class MainActivity : ComponentActivity() {
                         onExtractZipEntry = { zipFile, entryName ->
                             viewModel.extractZipEntryFromInspector(this@MainActivity, zipFile, entryName)
                         },
+                        onUpdateOrganizePages = { pages ->
+                            viewModel.updateOptions { it.copy(organizePages = pages) }
+                        },
+                        onUpdateSignature = { strokes, typedName, targetPage, allPages, placement ->
+                            viewModel.updateOptions {
+                                it.copy(
+                                    signatureStrokes = strokes,
+                                    signatureTypedName = typedName,
+                                    signatureTargetPage = targetPage,
+                                    signatureAllPages = allPages,
+                                    signaturePlacement = placement
+                                )
+                            }
+                        },
+                        onUpdateRedactScope = { targetPage, allPages ->
+                            viewModel.updateOptions {
+                                it.copy(redactTargetPage = targetPage, redactAllPages = allPages)
+                            }
+                        },
                         onUpdateRedactionZones = { zones ->
                             viewModel.updateOptions { it.copy(redactionZones = zones) }
                         },

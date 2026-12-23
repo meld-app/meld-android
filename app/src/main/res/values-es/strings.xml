@@ -606,4 +606,42 @@
     <string name="vm_recent_removed">Eliminado del historial reciente</string>
     <string name="compatible_filter_chip">Para .%1$s (%2$d)</string>
     <string name="tools_count_summary">Mostrando %1$d de %2$d herramientas</string>
+
+    <!-- Wave B: Organizador visual de PDF, Firma de PDF y Censura por página -->
+    <string name="tool_pdf_organize_title">Organizar PDF</string>
+    <string name="tool_pdf_organize_badge">Páginas</string>
+    <string name="tool_pdf_organize_subtitle">Reordena, rota 90° o elimina páginas sin perder calidad</string>
+    <string name="tool_pdf_organize_cta">Guardar PDF</string>
+    <string name="tool_pdf_organize_result">Páginas reorganizadas.</string>
+
+    <string name="tool_sign_pdf_title">Firmar PDF</string>
+    <string name="tool_sign_pdf_badge">Firma</string>
+    <string name="tool_sign_pdf_subtitle">Dibuja una firma o escribe tu nombre en cualquier página</string>
+    <string name="tool_sign_pdf_cta">Firmar documento</string>
+    <string name="tool_sign_pdf_result">PDF firmado.</string>
+
+    <string name="organize_pages_header">CONSERVANDO %1$d DE %2$d PÁGINAS</string>
+    <string name="organize_page_badge">P%1$d</string>
+    <string name="organize_rotate_angle">%1$d°</string>
+    <string name="organize_reset">Restablecer</string>
+    <string name="cd_rotate_page">Rotar página 90 grados</string>
+    <string name="cd_delete_page">Quitar página</string>
+    <string name="organize_cta_pages">Guardar PDF (%1$d pág.)</string>
+
+    <string name="sign_pad_label">DIBUJAR FIRMA</string>
+    <string name="sign_pad_hint">Traza tu firma dentro del recuadro</string>
+    <string name="sign_typed_label">O escribe tu firma (opcional)</string>
+    <string name="sign_clear">Limpiar</string>
+    <string name="sign_undo">Deshacer</string>
+    <string name="sign_place_bottom_right">Inferior der.</string>
+    <string name="sign_place_bottom_center">Inferior centro</string>
+    <string name="sign_place_bottom_left">Inferior izq.</string>
+    <string name="sign_scope_page_only">Solo pág. %1$d</string>
+    <string name="sign_scope_all_pages">Todas las pág.</string>
+    <string name="sign_page_stepper_label">Página destino (1–%1$d)</string>
+    <string name="sign_need_signature_hint">Dibuja arriba o escribe un nombre para firmar.</string>
+
+    <string name="redact_scope_all_pages">Todas (%1$d)</string>
+    <string name="redact_scope_single_page">Solo pág. %1$d</string>
+    <string name="redact_page_stepper_label">Página a censurar (1–%1$d)</string>
 </resources>

@@ -54,9 +54,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.meld.android.model.ConversionResult
 import app.meld.android.model.MeldToolId
+import app.meld.android.model.PdfOrganizePageSpec
 import app.meld.android.model.ProgressUnit
 import app.meld.android.model.RedactionRect
 import app.meld.android.model.SelectedFileInfo
+import app.meld.android.model.SignaturePlacement
+import app.meld.android.model.SignatureStroke
 import app.meld.android.model.bidiIsolate
 import app.meld.android.model.middleEllipsize
 import app.meld.android.ui.MeldUiState
@@ -76,7 +79,9 @@ import app.meld.android.ui.screens.tasks.StampTaskControls
 import app.meld.android.ui.screens.tasks.ResizeTaskControls
 import app.meld.android.ui.screens.tasks.RemoveBgTaskControls
 import app.meld.android.ui.screens.tasks.QrTaskControls
+import app.meld.android.ui.screens.tasks.PdfOrganizeTaskControls
 import app.meld.android.ui.screens.tasks.RedactTaskControls
+import app.meld.android.ui.screens.tasks.SignPdfTaskControls
 import app.meld.android.ui.screens.tasks.UnzipTaskControls
 import app.meld.android.ui.screens.tasks.BatchQueueHeaderCard
 import app.meld.android.ui.screens.tasks.batchQueueItems
@@ -113,6 +118,9 @@ fun MeldTaskScreen(
     onUpdatePptxImageScope: (Boolean, Int) -> Unit = { _, _ -> },
     onUpdateChromaTolerance: (Int) -> Unit,
     onUpdateSelectedZipEntry: (String?) -> Unit = {},
+    onUpdateOrganizePages: (List<PdfOrganizePageSpec>) -> Unit = {},
+    onUpdateSignature: (List<SignatureStroke>, String, Int, Boolean, SignaturePlacement) -> Unit = { _, _, _, _, _ -> },
+    onUpdateRedactScope: (Int, Boolean) -> Unit = { _, _ -> },
     onUpdateRedactionZones: (List<RedactionRect>) -> Unit = {},
     onUseSampleForTool: () -> Unit = {}
 ) {
@@ -317,7 +325,31 @@ fun MeldTaskScreen(
                                 RedactTaskControls(
                                     file = file,
                                     selectedZones = options.redactionZones,
+                                    targetPage = options.redactTargetPage,
+                                    allPages = options.redactAllPages,
+                                    onUpdateTargetPage = { p -> onUpdateRedactScope(p, options.redactAllPages) },
+                                    onToggleAllPages = { all -> onUpdateRedactScope(options.redactTargetPage, all) },
                                     onUpdateZones = onUpdateRedactionZones
+                                )
+                            }
+
+                            MeldToolId.PDF_ORGANIZE -> {
+                                PdfOrganizeTaskControls(
+                                    file = file,
+                                    pages = options.organizePages,
+                                    onUpdatePages = onUpdateOrganizePages
+                                )
+                            }
+
+                            MeldToolId.SIGN_PDF -> {
+                                SignPdfTaskControls(
+                                    file = file,
+                                    strokes = options.signatureStrokes,
+                                    typedName = options.signatureTypedName,
+                                    targetPage = options.signatureTargetPage,
+                                    allPages = options.signatureAllPages,
+                                    placement = options.signaturePlacement,
+                                    onUpdateSignature = onUpdateSignature
                                 )
                             }
 
@@ -469,6 +501,11 @@ fun MeldTaskScreen(
                 )
             tool == MeldToolId.UNZIP && unzipFileCount > 1 ->
                 stringResource(R.string.unzip_cta_all, unzipFileCount)
+            tool == MeldToolId.PDF_ORGANIZE -> {
+                val keptCount = options.organizePages.takeIf { it.isNotEmpty() }?.size
+                    ?: (file?.pageCount ?: 4).coerceAtLeast(1)
+                stringResource(R.string.organize_cta_pages, keptCount)
+            }
             isPdfImageTool && effectivePdfPages > 1 -> {
                 if (options.pdfImageAllPages) {
                     stringResource(R.string.pdf_img_cta_all, effectivePdfPages, formatUpper)
@@ -485,10 +522,13 @@ fun MeldTaskScreen(
             }
             else -> stringResource(tool.ctaLabelRes)
         }
+        val hasSignatureInput = options.signatureStrokes.any { it.points.isNotEmpty() } ||
+            options.signatureTypedName.isNotBlank()
         val ctaEnabled = !uiState.isProcessing &&
             !usesSampleFallback &&
             (!tool.supportsBatchQueue || batchFiles.isNotEmpty()) &&
             (tool != MeldToolId.REDACT || options.redactionZones.isNotEmpty()) &&
+            (tool != MeldToolId.SIGN_PDF || hasSignatureInput) &&
             (tool != MeldToolId.PDF_MERGE || batchFiles.size >= 2)
 
         Box(

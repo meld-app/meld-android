@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -15,7 +16,10 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Base64
 import androidx.annotation.RequiresApi
+import app.meld.android.model.PdfOrganizePageSpec
 import app.meld.android.model.RedactionRect
+import app.meld.android.model.SignaturePlacement
+import app.meld.android.model.SignatureStroke
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -362,6 +366,8 @@ object DocumentEngine {
         inputFile: File,
         outputFile: File,
         redactionZones: List<RedactionRect>,
+        targetPage1Based: Int = 1,
+        applyToAllPages: Boolean = true,
         onProgress: ((Int, Int) -> Unit)? = null
     ): String {
         require(redactionZones.isNotEmpty()) {
@@ -390,11 +396,14 @@ object DocumentEngine {
         }
 
         var total = 0
+        var resolvedTargetPage = 1
         try {
             withPdfRenderer(inputFile) { renderer, pageCount ->
                 total = pageCount
+                resolvedTargetPage = targetPage1Based.coerceIn(1, total)
                 for (i in 0 until total) {
                     onProgress?.invoke(i + 1, total)
+                    val shouldRedactThisPage = applyToAllPages || (i + 1) == resolvedTargetPage
                     val bmp = renderer.openPage(i).use { page ->
                         val (width, height) = boundedDimensions(page.width, page.height, A4_WIDTH, A4_HEIGHT)
                         val pageBmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -406,17 +415,19 @@ object DocumentEngine {
                     try {
                         val width = bmp.width
                         val height = bmp.height
-                        val bmpCanvas = Canvas(bmp)
-                        for (zone in normalizedZones) {
-                            val box = RectF(
-                                width * zone.left,
-                                height * zone.top,
-                                width * zone.right,
-                                height * zone.bottom
-                            )
-                            bmpCanvas.drawRect(box, redactPaint)
-                            if (box.width() > 90f && box.height() > 18f) {
-                                bmpCanvas.drawText("REDACTED BY MELD", box.left + 8f, box.centerY() + 4f, redactLabelPaint)
+                        if (shouldRedactThisPage) {
+                            val bmpCanvas = Canvas(bmp)
+                            for (zone in normalizedZones) {
+                                val box = RectF(
+                                    width * zone.left,
+                                    height * zone.top,
+                                    width * zone.right,
+                                    height * zone.bottom
+                                )
+                                bmpCanvas.drawRect(box, redactPaint)
+                                if (box.width() > 90f && box.height() > 18f) {
+                                    bmpCanvas.drawText("REDACTED BY MELD", box.left + 8f, box.centerY() + 4f, redactLabelPaint)
+                                }
                             }
                         }
 
@@ -434,7 +445,240 @@ object DocumentEngine {
             runCatching { outDoc.close() }
         }
 
-        return "Flattened & permanently redacted ${normalizedZones.size} zone(s) across $total page(s)"
+        return if (applyToAllPages) {
+            "Flattened & permanently redacted ${normalizedZones.size} zone(s) across $total page(s)"
+        } else {
+            "Flattened & redacted ${normalizedZones.size} zone(s) on page $resolvedTargetPage of $total"
+        }
+    }
+
+    /**
+     * Reorders, rotates (0/90/180/270 deg), and deletes pages from a PDF. Uses Rust lopdf
+     * structural transformation when available to preserve original vector text and fonts,
+     * falling back transparently to PdfRenderer/PdfDocument for encrypted or unsupported inputs.
+     */
+    fun organizePdfPages(
+        inputFile: File,
+        pages: List<PdfOrganizePageSpec>,
+        outputFile: File,
+        onProgress: ((Int, Int) -> Unit)? = null
+    ): String {
+        require(pages.isNotEmpty()) { "Keep at least 1 page before organizing the PDF." }
+        val total = countPdfPages(inputFile).coerceAtLeast(1)
+        val sanitizedSpecs = pages.map { spec ->
+            val rot = ((spec.rotationDeg % 360) + 360) % 360
+            val snappedRot = when {
+                rot in 45..134 -> 90
+                rot in 135..224 -> 180
+                rot in 225..314 -> 270
+                else -> 0
+            }
+            PdfOrganizePageSpec(spec.originalPage1Based.coerceIn(1, total), snappedRot)
+        }
+
+        onProgress?.invoke(1, sanitizedSpecs.size)
+        val nativePages = MeldNativeBridge.organizePdf(
+            inputFile = inputFile,
+            pages1Based = sanitizedSpecs.map { it.originalPage1Based }.toIntArray(),
+            rotationsDeg = sanitizedSpecs.map { it.rotationDeg }.toIntArray(),
+            outputFile = outputFile
+        )
+        if (nativePages != null) {
+            onProgress?.invoke(sanitizedSpecs.size, sanitizedSpecs.size)
+            val rotatedCount = sanitizedSpecs.count { it.rotationDeg != 0 }
+            return if (rotatedCount > 0) {
+                "Reorganized $nativePages page(s) ($rotatedCount rotated) losslessly via Rust core"
+            } else {
+                "Reorganized $nativePages page(s) losslessly via Rust core"
+            }
+        }
+
+        val outDoc = PdfDocument()
+        try {
+            withPdfRenderer(inputFile) { renderer, pageCount ->
+                sanitizedSpecs.forEachIndexed { outIdx, spec ->
+                    onProgress?.invoke(outIdx + 1, sanitizedSpecs.size)
+                    val srcIdx = (spec.originalPage1Based - 1).coerceIn(0, pageCount - 1)
+                    val srcBmp = renderer.openPage(srcIdx).use { page ->
+                        val (w, h) = boundedDimensions(page.width, page.height, A4_WIDTH, A4_HEIGHT)
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        Canvas(bmp).drawColor(Color.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                        bmp
+                    }
+                    try {
+                        val swapDims = spec.rotationDeg == 90 || spec.rotationDeg == 270
+                        val outW = if (swapDims) srcBmp.height else srcBmp.width
+                        val outH = if (swapDims) srcBmp.width else srcBmp.height
+                        val pageInfo = PdfDocument.PageInfo.Builder(outW, outH, outIdx + 1).create()
+                        val outPage = outDoc.startPage(pageInfo)
+                        val c = outPage.canvas
+                        c.drawColor(Color.WHITE)
+                        val matrix = Matrix().apply {
+                            when (spec.rotationDeg) {
+                                90 -> {
+                                    postRotate(90f)
+                                    postTranslate(srcBmp.height.toFloat(), 0f)
+                                }
+                                180 -> {
+                                    postRotate(180f)
+                                    postTranslate(srcBmp.width.toFloat(), srcBmp.height.toFloat())
+                                }
+                                270 -> {
+                                    postRotate(270f)
+                                    postTranslate(0f, srcBmp.width.toFloat())
+                                }
+                            }
+                        }
+                        c.drawBitmap(srcBmp, matrix, null)
+                        outDoc.finishPage(outPage)
+                    } finally {
+                        srcBmp.recycle()
+                    }
+                }
+            }
+            FileOutputStream(outputFile).use { outDoc.writeTo(it) }
+        } finally {
+            runCatching { outDoc.close() }
+        }
+
+        val rotatedCount = sanitizedSpecs.count { it.rotationDeg != 0 }
+        return if (rotatedCount > 0) {
+            "Reorganized ${sanitizedSpecs.size} page(s) with $rotatedCount rotated"
+        } else {
+            "Reorganized ${sanitizedSpecs.size} page(s) cleanly"
+        }
+    }
+
+    /**
+     * Renders vector signature strokes and/or a typed signature caption onto the target PDF page(s).
+     */
+    fun signPdf(
+        inputFile: File,
+        outputFile: File,
+        strokes: List<SignatureStroke>,
+        typedName: String,
+        placement: SignaturePlacement,
+        targetPage1Based: Int = 1,
+        applyToAllPages: Boolean = false,
+        onProgress: ((Int, Int) -> Unit)? = null
+    ): String {
+        val cleanName = typedName.trim()
+        val nonEmptyStrokes = strokes.filter { it.points.isNotEmpty() }
+        require(nonEmptyStrokes.isNotEmpty() || cleanName.isNotEmpty()) {
+            "Draw a signature or enter a typed name before signing."
+        }
+
+        val outDoc = PdfDocument()
+        val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(18, 24, 42)
+            style = Paint.Style.STROKE
+            strokeWidth = 2.6f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkPaint.color
+            style = Paint.Style.FILL
+        }
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(110, 40, 45, 58)
+            style = Paint.Style.STROKE
+            strokeWidth = 0.9f
+        }
+        val typedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(18, 24, 42)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+        }
+
+        var total = 0
+        var resolvedTargetPage = 1
+        try {
+            withPdfRenderer(inputFile) { renderer, pageCount ->
+                total = pageCount
+                resolvedTargetPage = targetPage1Based.coerceIn(1, total)
+                for (i in 0 until total) {
+                    onProgress?.invoke(i + 1, total)
+                    val bmp = renderer.openPage(i).use { page ->
+                        val (width, height) = boundedDimensions(page.width, page.height, A4_WIDTH, A4_HEIGHT)
+                        val pageBmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        val c = Canvas(pageBmp)
+                        c.drawColor(Color.WHITE)
+                        page.render(pageBmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                        pageBmp
+                    }
+                    try {
+                        val width = bmp.width
+                        val height = bmp.height
+                        val pageInfo = PdfDocument.PageInfo.Builder(width, height, i + 1).create()
+                        val outPage = outDoc.startPage(pageInfo)
+                        val c = outPage.canvas
+                        c.drawBitmap(bmp, 0f, 0f, null)
+
+                        if (applyToAllPages || (i + 1) == resolvedTargetPage) {
+                            val boxLeft = width * placement.leftNorm
+                            val boxTop = height * placement.topNorm
+                            val boxW = width * placement.widthNorm
+                            val boxH = height * placement.heightNorm
+                            val drawAreaH = if (cleanName.isNotEmpty() && nonEmptyStrokes.isNotEmpty()) {
+                                boxH * 0.72f
+                            } else {
+                                boxH
+                            }
+
+                            if (nonEmptyStrokes.isNotEmpty()) {
+                                for (stroke in nonEmptyStrokes) {
+                                    val pts = stroke.points
+                                    if (pts.size == 1) {
+                                        val px = boxLeft + pts[0].x.coerceIn(0f, 1f) * boxW
+                                        val py = boxTop + pts[0].y.coerceIn(0f, 1f) * drawAreaH
+                                        c.drawCircle(px, py, 1.5f, dotPaint)
+                                    } else {
+                                        val path = Path()
+                                        pts.forEachIndexed { idx, pt ->
+                                            val px = boxLeft + pt.x.coerceIn(0f, 1f) * boxW
+                                            val py = boxTop + pt.y.coerceIn(0f, 1f) * drawAreaH
+                                            if (idx == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                                        }
+                                        c.drawPath(path, inkPaint)
+                                    }
+                                }
+                            }
+
+                            val baseLineY = boxTop + drawAreaH + 2f
+                            c.drawLine(boxLeft, baseLineY, boxLeft + boxW, baseLineY, linePaint)
+
+                            if (cleanName.isNotEmpty()) {
+                                typedPaint.textSize = if (nonEmptyStrokes.isEmpty()) {
+                                    (boxH * 0.42f).coerceIn(14f, 24f)
+                                } else {
+                                    10.5f
+                                }
+                                val textY = if (nonEmptyStrokes.isEmpty()) {
+                                    boxTop + boxH * 0.62f
+                                } else {
+                                    boxTop + drawAreaH + 14f
+                                }
+                                c.drawText(cleanName.take(36), boxLeft + 2f, textY, typedPaint)
+                            }
+                        }
+
+                        outDoc.finishPage(outPage)
+                    } finally {
+                        bmp.recycle()
+                    }
+                }
+            }
+            FileOutputStream(outputFile).use { outDoc.writeTo(it) }
+        } finally {
+            runCatching { outDoc.close() }
+        }
+
+        return if (applyToAllPages) {
+            "Signed all $total page(s) locally on-device"
+        } else {
+            "Signed page $resolvedTargetPage of $total locally on-device"
+        }
     }
 
     data class PdfImageExportResult(
