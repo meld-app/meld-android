@@ -631,7 +631,7 @@ data class ConversionResult(
     val createdAtEpochMs: Long = System.currentTimeMillis()
 ) {
     companion object {
-        private const val MAX_RECENT_ITEMS = 12
+        const val MAX_RECENT_ITEMS = 12
         private val INVALID_FILENAME_CHARS = Regex("[\\\\/:*?\"<>|\\x00-\\x1F]")
 
         fun sanitizeOutputBaseName(raw: String): String {
@@ -909,5 +909,16 @@ data class HomeLayoutConfig(
                 gridTools = grid
             ).normalized()
         }
+    }
+}
+
+enum class MeldThemeMode(@StringRes val labelRes: Int) {
+    SYSTEM(R.string.theme_mode_system),
+    LIGHT(R.string.theme_mode_light),
+    DARK(R.string.theme_mode_dark);
+
+    companion object {
+        fun fromPref(raw: String?): MeldThemeMode =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SYSTEM
     }
 }

@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import app.meld.android.model.MeldCategory
 import app.meld.android.model.MeldMode
+import app.meld.android.model.MeldThemeMode
 import app.meld.android.model.MeldToolId
 import app.meld.android.ui.components.MeldOpeningDriver
 import app.meld.android.ui.components.MeldOpeningOverlay
@@ -53,6 +54,7 @@ import app.meld.android.ui.screens.MeldChangeFileBottomSheet
 import app.meld.android.ui.screens.MeldCustomizeHomeBottomSheet
 import app.meld.android.ui.screens.MeldFloatingBottomDock
 import app.meld.android.ui.screens.MeldNavigationRail
+import app.meld.android.ui.screens.MeldRecentHistoryBottomSheet
 import app.meld.android.ui.screens.MeldResultScreen
 import app.meld.android.ui.screens.MeldSettingsScreen
 import app.meld.android.ui.screens.MeldStudioHomeScreen
@@ -73,6 +75,8 @@ fun MeldAppRoot(
     onNavigateHome: () -> Unit,
     onSetFileSheetVisible: (Boolean) -> Unit,
     onSetCustomizeHomeSheetVisible: (Boolean) -> Unit = {},
+    onSetRecentHistorySheetVisible: (Boolean) -> Unit = {},
+    onRemoveRecentResult: (app.meld.android.model.ConversionResult) -> Unit = {},
     onSwapHomeQuickTool: (Int, MeldToolId) -> Unit = { _, _ -> },
     onMoveHomeQuickTool: (Int, Int) -> Unit = { _, _ -> },
     onSwapHomeGridTool: (Int, MeldToolId) -> Unit = { _, _ -> },
@@ -91,6 +95,7 @@ fun MeldAppRoot(
     onLoadSample: (SamplePreset) -> Unit,
     onSelectMode: (MeldMode) -> Unit,
     onSelectCategory: (MeldCategory) -> Unit,
+    onToggleCompatibleOnly: (Boolean) -> Unit = {},
     onSearchChange: (String) -> Unit,
     onRunTool: (MeldToolId) -> Unit,
     onCancelProcessing: () -> Unit = {},
@@ -112,6 +117,7 @@ fun MeldAppRoot(
     onUpdateChromaTolerance: (Int) -> Unit,
     onUpdateRedactionZones: (List<app.meld.android.model.RedactionRect>) -> Unit = {},
     onToggleAutoDownloads: (Boolean) -> Unit,
+    onUpdateThemeMode: (MeldThemeMode) -> Unit = {},
     onClearCache: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -242,14 +248,17 @@ fun MeldAppRoot(
                                                      replayOpening = replayOpening,
                                                     onSetFileSheetVisible = onSetFileSheetVisible,
                                                     onSetCustomizeHomeSheetVisible = onSetCustomizeHomeSheetVisible,
+                                                    onSetRecentHistorySheetVisible = onSetRecentHistorySheetVisible,
                                                     onOpenTask = onOpenTask,
                                                     onSelectTab = onSelectTab,
                                                     onOpenResult = onOpenResult,
                                                     onShareResult = onShareResult,
                                                     onSelectMode = onSelectMode,
                                                     onSelectCategory = onSelectCategory,
+                                                    onToggleCompatibleOnly = onToggleCompatibleOnly,
                                                     onSearchChange = onSearchChange,
                                                     onToggleAutoDownloads = onToggleAutoDownloads,
+                                                    onUpdateThemeMode = onUpdateThemeMode,
                                                     onClearCache = onClearCache,
                                                     onUpdateHandoutMode = onUpdateHandoutMode,
                                                     modifier = Modifier
@@ -269,14 +278,17 @@ fun MeldAppRoot(
                                                 replayOpening = replayOpening,
                                                 onSetFileSheetVisible = onSetFileSheetVisible,
                                                 onSetCustomizeHomeSheetVisible = onSetCustomizeHomeSheetVisible,
+                                                onSetRecentHistorySheetVisible = onSetRecentHistorySheetVisible,
                                                 onOpenTask = onOpenTask,
                                                 onSelectTab = onSelectTab,
                                                 onOpenResult = onOpenResult,
                                                 onShareResult = onShareResult,
                                                 onSelectMode = onSelectMode,
                                                 onSelectCategory = onSelectCategory,
+                                                onToggleCompatibleOnly = onToggleCompatibleOnly,
                                                 onSearchChange = onSearchChange,
                                                 onToggleAutoDownloads = onToggleAutoDownloads,
+                                                onUpdateThemeMode = onUpdateThemeMode,
                                                 onClearCache = onClearCache,
                                                 onUpdateHandoutMode = onUpdateHandoutMode,
                                                 modifier = Modifier.fillMaxSize()
@@ -391,6 +403,19 @@ fun MeldAppRoot(
                     )
                 }
 
+                if (uiState.showRecentHistorySheet) {
+                    MeldRecentHistoryBottomSheet(
+                        recents = uiState.recentResults,
+                        onDismiss = { onSetRecentHistorySheetVisible(false) },
+                        onOpenResult = { recent ->
+                            onSetRecentHistorySheetVisible(false)
+                            onOpenResult(recent)
+                        },
+                        onShareFile = onShareResult,
+                        onRemoveRecent = onRemoveRecentResult
+                    )
+                }
+
                 if (uiState.route == MeldScreenRoute.Home && uiState.bannerMessage != null && !openingDriver.showOverlay) {
                     LaunchedEffect(uiState.bannerMessage) {
                         kotlinx.coroutines.delay(2800L)
@@ -428,14 +453,17 @@ private fun MeldHomeTabContent(
     replayOpening: () -> Unit,
     onSetFileSheetVisible: (Boolean) -> Unit,
     onSetCustomizeHomeSheetVisible: (Boolean) -> Unit,
+    onSetRecentHistorySheetVisible: (Boolean) -> Unit,
     onOpenTask: (MeldToolId) -> Unit,
     onSelectTab: (DockTab) -> Unit,
     onOpenResult: (app.meld.android.model.ConversionResult) -> Unit,
     onShareResult: (File) -> Unit,
     onSelectMode: (MeldMode) -> Unit,
     onSelectCategory: (MeldCategory) -> Unit,
+    onToggleCompatibleOnly: (Boolean) -> Unit,
     onSearchChange: (String) -> Unit,
     onToggleAutoDownloads: (Boolean) -> Unit,
+    onUpdateThemeMode: (MeldThemeMode) -> Unit,
     onClearCache: () -> Unit,
     onUpdateHandoutMode: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -465,6 +493,7 @@ private fun MeldHomeTabContent(
                         onReplayIntro = replayOpening,
                         onOpenChangeFile = { onSetFileSheetVisible(true) },
                         onOpenCustomizeHome = { onSetCustomizeHomeSheetVisible(true) },
+                        onOpenRecentHistory = { onSetRecentHistorySheetVisible(true) },
                         onOpenTask = onOpenTask,
                         onSeeAllTools = { onSelectTab(DockTab.ALL_TOOLS) },
                         onOpenResult = onOpenResult,
@@ -478,6 +507,7 @@ private fun MeldHomeTabContent(
                         uiState = uiState,
                         onSelectMode = onSelectMode,
                         onSelectCategory = onSelectCategory,
+                        onToggleCompatibleOnly = onToggleCompatibleOnly,
                         onSearchChange = onSearchChange,
                         onOpenTask = onOpenTask,
                         onOpenChangeFile = { onSetFileSheetVisible(true) },
@@ -490,6 +520,7 @@ private fun MeldHomeTabContent(
                         uiState = uiState,
                         onToggleAutoDownloads = onToggleAutoDownloads,
                         onUpdateDefaultHandout = onUpdateHandoutMode,
+                        onUpdateThemeMode = onUpdateThemeMode,
                         onReplayIntro = replayOpening,
                         onOpenCustomizeHome = { onSetCustomizeHomeSheetVisible(true) },
                         onClearCache = onClearCache,

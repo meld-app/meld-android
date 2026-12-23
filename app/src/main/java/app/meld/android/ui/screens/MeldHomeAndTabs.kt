@@ -125,6 +125,7 @@ import app.meld.android.model.ConversionResult
 import app.meld.android.model.HomeLayoutConfig
 import app.meld.android.model.MeldCategory
 import app.meld.android.model.MeldMode
+import app.meld.android.model.MeldThemeMode
 import app.meld.android.model.MeldToolId
 import app.meld.android.model.SelectedFileInfo
 import app.meld.android.ui.DockTab
@@ -155,6 +156,7 @@ fun MeldStudioHomeScreen(
     onReplayIntro: () -> Unit,
     onOpenChangeFile: () -> Unit,
     onOpenCustomizeHome: () -> Unit = {},
+    onOpenRecentHistory: () -> Unit = {},
     onOpenTask: (MeldToolId) -> Unit,
     onSeeAllTools: () -> Unit,
     onOpenResult: (ConversionResult) -> Unit,
@@ -695,11 +697,28 @@ fun MeldStudioHomeScreen(
                         translationY = (1f - recT) * slide22Px
                     }
                 ) {
-                    Text(
-                        text = stringResource(R.string.recent_outputs_heading),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = colors.textPrimary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.recent_outputs_heading),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = stringResource(R.string.recent_outputs_view_all, uiState.recentResults.size),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onOpenRecentHistory() }
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                        )
+                    }
                     recentTop.forEach { recent ->
                         TactileCard(
                             backgroundColor = colors.surface,
@@ -884,6 +903,7 @@ fun MeldAllToolsScreen(
     uiState: MeldUiState,
     onSelectMode: (MeldMode) -> Unit,
     onSelectCategory: (MeldCategory) -> Unit,
+    onToggleCompatibleOnly: (Boolean) -> Unit = {},
     onSearchChange: (String) -> Unit,
     onOpenTask: (MeldToolId) -> Unit,
     onOpenChangeFile: () -> Unit,
@@ -894,11 +914,24 @@ fun MeldAllToolsScreen(
     val context = LocalContext.current
     val fontScale = LocalDensity.current.fontScale
     val largeFont = MeldAdaptiveLayout.isLargeFontScale(fontScale)
-    val filtered = remember(uiState.selectedMode, uiState.selectedCategory, uiState.searchQuery, context) {
+    val activeExt = uiState.selectedFile?.extension?.lowercase()
+    val compatibleCount = remember(activeExt) {
+        if (activeExt == null) MeldToolId.entries.size
+        else MeldToolId.entries.count { it.acceptsExtension(activeExt) }
+    }
+    val filtered = remember(
+        uiState.selectedMode,
+        uiState.selectedCategory,
+        uiState.filterCompatibleOnly,
+        activeExt,
+        uiState.searchQuery,
+        context
+    ) {
         val q = uiState.searchQuery.trim().lowercase()
         MeldToolId.entries.filter { tool ->
             (uiState.selectedMode == MeldMode.ALL || tool.mode == uiState.selectedMode) &&
                 (uiState.selectedCategory == MeldCategory.ALL || tool.category == uiState.selectedCategory) &&
+                (!uiState.filterCompatibleOnly || activeExt == null || tool.acceptsExtension(activeExt)) &&
                 (q.isEmpty() ||
                     context.getString(tool.titleRes).lowercase().contains(q) ||
                     context.getString(tool.subtitleRes).lowercase().contains(q) ||
@@ -1012,9 +1045,20 @@ fun MeldAllToolsScreen(
             )
         }
 
-        // Mode Pills
+        // Mode Pills + Active File Compatibility Filter
         item {
             MeldAdaptiveChipRow {
+                if (activeExt != null) {
+                    TactileChipPill(
+                        label = stringResource(
+                            R.string.compatible_filter_chip,
+                            activeExt.uppercase(),
+                            compatibleCount
+                        ),
+                        selected = uiState.filterCompatibleOnly,
+                        onClick = { onToggleCompatibleOnly(!uiState.filterCompatibleOnly) }
+                    )
+                }
                 MeldMode.entries.forEach { mode ->
                     TactileChipPill(
                         label = stringResource(mode.labelRes),
@@ -1036,6 +1080,15 @@ fun MeldAllToolsScreen(
                     )
                 }
             }
+        }
+
+        item {
+            Text(
+                text = stringResource(R.string.tools_count_summary, filtered.size, MeldToolId.entries.size),
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = colors.textSecondary,
+                modifier = Modifier.padding(start = 2.dp)
+            )
         }
 
         // 2-Column Tactile Action Grid
@@ -1073,6 +1126,7 @@ fun MeldAllToolsScreen(
                                 onClick = {
                                     onSelectMode(MeldMode.ALL)
                                     onSelectCategory(MeldCategory.ALL)
+                                    onToggleCompatibleOnly(false)
                                     onSearchChange("")
                                 }
                             )
@@ -1179,6 +1233,7 @@ fun MeldSettingsScreen(
     uiState: MeldUiState,
     onToggleAutoDownloads: (Boolean) -> Unit,
     onUpdateDefaultHandout: (Int) -> Unit,
+    onUpdateThemeMode: (MeldThemeMode) -> Unit = {},
     onReplayIntro: () -> Unit,
     onOpenCustomizeHome: () -> Unit = {},
     onClearCache: () -> Unit = {},
@@ -1386,6 +1441,34 @@ fun MeldSettingsScreen(
         }
 
         item { PrefsSectionLabel(stringResource(R.string.prefs_section_experience)) }
+
+        item {
+            TactileCard(
+                backgroundColor = colors.surface,
+                cornerRadius = 22.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.theme_mode_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary
+                    )
+                    MeldAdaptiveChipRow {
+                        MeldThemeMode.entries.forEach { mode ->
+                            TactileChipPill(
+                                label = stringResource(mode.labelRes),
+                                selected = uiState.themeMode == mode,
+                                onClick = { onUpdateThemeMode(mode) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         item {
             TactileCard(
@@ -2294,6 +2377,127 @@ private fun HomeLayoutSlotEditorCard(
                         backgroundColor = colors.surface,
                         size = 34.dp
                     )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MeldRecentHistoryBottomSheet(
+    recents: List<ConversionResult>,
+    onDismiss: () -> Unit,
+    onOpenResult: (ConversionResult) -> Unit,
+    onShareFile: (File) -> Unit,
+    onRemoveRecent: (ConversionResult) -> Unit
+) {
+    val colors = meldColors
+    val largeFont = MeldAdaptiveLayout.isLargeFontScale(LocalDensity.current.fontScale)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.canvas
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("recent_history_list"),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.recent_history_sheet_title),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.recent_history_sheet_subtitle,
+                                ConversionResult.MAX_RECENT_ITEMS
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { onDismiss() },
+                        shape = CircleShape,
+                        color = colors.coral,
+                        border = BorderStroke(1.5.dp, colors.border)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_edit_done),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.inkOnAccent,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+            }
+
+            items(recents, key = { it.outputFile.absolutePath }) { recent ->
+                TactileCard(
+                    backgroundColor = colors.surface,
+                    cornerRadius = 20.dp,
+                    onClick = { onOpenResult(recent) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = iconForTool(recent.tool),
+                            contentDescription = null,
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = recent.outputFile.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary,
+                                maxLines = if (largeFont) 2 else 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${stringResource(recent.tool.titleRes)} • ${SelectedFileInfo.formatByteCount(recent.outputSizeBytes)}",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TactileCircleIconButton(
+                            icon = Icons.Default.IosShare,
+                            contentDescription = stringResource(R.string.cd_share_result),
+                            onClick = { onShareFile(recent.outputFile) },
+                            backgroundColor = colors.warmSurface,
+                            size = 38.dp
+                        )
+                        TactileCircleIconButton(
+                            icon = Icons.Default.DeleteOutline,
+                            contentDescription = stringResource(R.string.cd_remove_recent_result),
+                            onClick = { onRemoveRecent(recent) },
+                            backgroundColor = colors.warmSurface,
+                            size = 38.dp
+                        )
+                    }
                 }
             }
         }

@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -670,9 +672,10 @@ fun SplitPageSpreadStage(
     endPage: Int,
     onSelectPage: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    pageThumbnails: List<Bitmap> = emptyList()
+    pageThumbnails: List<Bitmap> = emptyList(),
+    pdfFile: java.io.File? = null
 ) {
-    val visiblePages = minOf(totalPages.coerceAtLeast(1), 6)
+    val pageCount = totalPages.coerceAtLeast(1)
     var replay by remember { mutableIntStateOf(0) }
     val reduceMotion = rememberReduceMotion()
     val phase = rememberLoopPhase(3200, replay)
@@ -757,22 +760,36 @@ fun SplitPageSpreadStage(
             )
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
+            LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                for (page in 1..visiblePages) {
+                items(count = pageCount, key = { idx -> idx + 1 }) { idx ->
+                    val page = idx + 1
                     val selected = page in startPage..endPage
                     val scale by animateFloatAsState(
                         targetValue = if (reduceMotion || !selected) 1f else 1.04f,
                         animationSpec = tween(durationMillis = MeldMotion.UI_MS, easing = MeldMotion.EaseOut),
                         label = "pageScale"
                     )
-                    val thumb = pageThumbnails.getOrNull(page - 1)?.takeIf { !it.isRecycled }
+                    val preloadedThumb = pageThumbnails.getOrNull(idx)?.takeIf { !it.isRecycled }
+                    var lazyThumb by remember(pdfFile?.absolutePath, page) { mutableStateOf<Bitmap?>(null) }
+                    LaunchedEffect(pdfFile?.absolutePath, pdfFile?.length(), page, preloadedThumb == null) {
+                        if (preloadedThumb == null && pdfFile != null && pdfFile.isFile) {
+                            lazyThumb = renderPdfPageThumbAt(pdfFile, pageIndex0Based = idx, maxDim = 200)
+                        }
+                    }
+                    DisposableEffect(lazyThumb) {
+                        val bmp = lazyThumb
+                        onDispose {
+                            if (bmp != null && !bmp.isRecycled) bmp.recycle()
+                        }
+                    }
+                    val thumb = preloadedThumb ?: lazyThumb?.takeIf { !it.isRecycled }
                     Surface(
                         modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 76.dp)
+                            .width(66.dp)
+                            .defaultMinSize(minHeight = 82.dp)
                             .graphicsLayer {
                                 scaleX = scale
                                 scaleY = scale

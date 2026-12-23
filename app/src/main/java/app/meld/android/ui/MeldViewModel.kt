@@ -24,6 +24,7 @@ import app.meld.android.model.ConversionResult
 import app.meld.android.model.HomeLayoutConfig
 import app.meld.android.model.MeldCategory
 import app.meld.android.model.MeldMode
+import app.meld.android.model.MeldThemeMode
 import app.meld.android.model.MeldToolId
 import app.meld.android.model.ProcessingProgress
 import app.meld.android.model.ProgressUnit
@@ -69,6 +70,7 @@ data class MeldUiState(
     val route: MeldScreenRoute = MeldScreenRoute.Home,
     val selectedMode: MeldMode = MeldMode.ALL,
     val selectedCategory: MeldCategory = MeldCategory.ALL,
+    val filterCompatibleOnly: Boolean = false,
     val searchQuery: String = "",
     val selectedFile: SelectedFileInfo? = null,
     val isSelectedFileSample: Boolean = true,
@@ -77,12 +79,14 @@ data class MeldUiState(
     val processingProgress: ProcessingProgress? = null,
     val showFileSheet: Boolean = false,
     val showCustomizeHomeSheet: Boolean = false,
+    val showRecentHistorySheet: Boolean = false,
     val homeLayout: HomeLayoutConfig = HomeLayoutConfig(),
     val bannerMessage: String? = null,
     val isBannerError: Boolean = false,
     val recentResults: List<ConversionResult> = emptyList(),
     val stagedBatchFiles: List<SelectedFileInfo> = emptyList(),
     val defaultSaveToDownloads: Boolean = false,
+    val themeMode: MeldThemeMode = MeldThemeMode.SYSTEM,
     val cachedStorageBytes: Long = 0L
 )
 
@@ -91,6 +95,7 @@ class MeldViewModel : ViewModel() {
     private companion object {
         const val PREFS_NAME = "meld_prefs"
         const val KEY_AUTO_DOWNLOADS = "default_save_to_downloads"
+        const val KEY_THEME_MODE = "app_theme_mode"
         const val KEY_HANDOUT_PAGES = "handout_pages_per_sheet"
         const val KEY_HOME_CUSTOM = "home_layout_custom"
         const val KEY_HOME_QUICK_TOOLS = "home_quick_tools"
@@ -115,6 +120,7 @@ class MeldViewModel : ViewModel() {
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val savedAuto = prefs.getBoolean(KEY_AUTO_DOWNLOADS, false)
+        val savedTheme = MeldThemeMode.fromPref(prefs.getString(KEY_THEME_MODE, null))
         val savedHandout = prefs.getInt(KEY_HANDOUT_PAGES, 3).coerceIn(2, 4)
         val savedHomeLayout = HomeLayoutConfig.fromPreferences(
             isCustom = prefs.getBoolean(KEY_HOME_CUSTOM, false),
@@ -125,6 +131,7 @@ class MeldViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 defaultSaveToDownloads = savedAuto,
+                themeMode = savedTheme,
                 homeLayout = savedHomeLayout,
                 options = state.options.copy(handoutPagesPerSheet = savedHandout)
             )
@@ -243,6 +250,38 @@ class MeldViewModel : ViewModel() {
         _uiState.update { it.copy(showCustomizeHomeSheet = visible) }
     }
 
+    fun setRecentHistorySheetVisible(visible: Boolean) {
+        _uiState.update { it.copy(showRecentHistorySheet = visible) }
+    }
+
+    fun removeRecentResult(context: Context, conversion: ConversionResult) {
+        val targetPath = conversion.outputFile.absolutePath
+        val updatedRecents = _uiState.value.recentResults.filterNot {
+            it.outputFile.absolutePath == targetPath
+        }
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            val updatedBytes = withContext(Dispatchers.IO) {
+                val outputsDir = File(appContext.cacheDir, "outputs").canonicalPath
+                val candidateCanonical = runCatching { conversion.outputFile.canonicalPath }.getOrNull()
+                if (candidateCanonical != null && candidateCanonical.startsWith(outputsDir)) {
+                    runCatching { conversion.outputFile.delete() }
+                }
+                persistRecentResultsLocked(appContext, updatedRecents)
+                computeCachedStorageBytes(appContext)
+            }
+            _uiState.update { state ->
+                state.copy(
+                    recentResults = updatedRecents,
+                    cachedStorageBytes = updatedBytes,
+                    showRecentHistorySheet = state.showRecentHistorySheet && updatedRecents.isNotEmpty(),
+                    bannerMessage = appContext.getString(R.string.vm_recent_removed),
+                    isBannerError = false
+                )
+            }
+        }
+    }
+
     fun swapHomeQuickTool(context: Context, slotIndex: Int, newTool: MeldToolId) {
         mutateHomeLayout(context) { layout, ext ->
             layout.swapQuickTool(slotIndex, newTool, currentExt = ext)
@@ -324,6 +363,10 @@ class MeldViewModel : ViewModel() {
         _uiState.update { it.copy(selectedCategory = category) }
     }
 
+    fun toggleCompatibleOnlyFilter(enabled: Boolean) {
+        _uiState.update { it.copy(filterCompatibleOnly = enabled) }
+    }
+
     fun updateSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
     }
@@ -347,6 +390,21 @@ class MeldViewModel : ViewModel() {
             .putBoolean(KEY_AUTO_DOWNLOADS, enabled)
             .apply()
         _uiState.update { it.copy(defaultSaveToDownloads = enabled) }
+    }
+
+    fun updateThemeMode(context: Context, mode: MeldThemeMode) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_THEME_MODE, mode.name)
+            .apply()
+        _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    private fun persistRecentResultsLocked(appContext: Context, recents: List<ConversionResult>) {
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_RECENT_RESULTS, ConversionResult.serializeList(recents))
+            .apply()
     }
 
     fun clearBanner() {
@@ -391,10 +449,7 @@ class MeldViewModel : ViewModel() {
                 if (item.outputFile.absolutePath == currentFile.absolutePath) updated else item
             }
             withContext(Dispatchers.IO) {
-                appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_RECENT_RESULTS, ConversionResult.serializeList(updatedRecents))
-                    .apply()
+                persistRecentResultsLocked(appContext, updatedRecents)
             }
             _uiState.update { state ->
                 val newRoute = if ((state.route as? MeldScreenRoute.Result)?.conversion?.outputFile?.absolutePath == currentFile.absolutePath) {

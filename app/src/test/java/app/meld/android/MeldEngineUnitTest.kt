@@ -715,4 +715,12 @@ class MeldEngineUnitTest {
         assertEquals("clean_name", app.meld.android.model.ConversionResult.sanitizeOutputBaseName("..clean  name.."))
         assertEquals("", app.meld.android.model.ConversionResult.sanitizeOutputBaseName("///...***"))
     }
+
+    @Test
+    fun meldThemeMode_fromPrefParsesSafelyWithFallback() {
+        assertEquals(app.meld.android.model.MeldThemeMode.DARK, app.meld.android.model.MeldThemeMode.fromPref("dark"))
+        assertEquals(app.meld.android.model.MeldThemeMode.LIGHT, app.meld.android.model.MeldThemeMode.fromPref("LIGHT"))
+        assertEquals(app.meld.android.model.MeldThemeMode.SYSTEM, app.meld.android.model.MeldThemeMode.fromPref(null))
+        assertEquals(app.meld.android.model.MeldThemeMode.SYSTEM, app.meld.android.model.MeldThemeMode.fromPref("unknown_mode"))
+    }
 }

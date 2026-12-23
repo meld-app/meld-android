@@ -838,23 +838,10 @@ private fun SplitPdfTaskControls(
 ) {
     val safeTotal = max(1, totalPages)
     val largeFont = MeldAdaptiveLayout.isLargeFontScale(LocalDensity.current.fontScale)
-    var pageThumbnails by remember { mutableStateOf<List<android.graphics.Bitmap>>(emptyList()) }
-    LaunchedEffect(file?.file?.absolutePath, file?.sizeBytes) {
-        pageThumbnails = withContext(Dispatchers.IO) {
-            if (file != null && file.extension.equals("pdf", ignoreCase = true) && file.file.isFile) {
-                renderPdfPageThumbnails(file.file, maxPages = 6, maxDim = 220)
-            } else {
-                emptyList()
-            }
-        }
-    }
-    DisposableEffect(pageThumbnails) {
-        val current = pageThumbnails
-        onDispose {
-            current.forEach { bmp ->
-                if (!bmp.isRecycled) bmp.recycle()
-            }
-        }
+    val pdfFile = if (file != null && file.extension.equals("pdf", ignoreCase = true) && file.file.isFile) {
+        file.file
+    } else {
+        null
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -862,7 +849,7 @@ private fun SplitPdfTaskControls(
             totalPages = safeTotal,
             startPage = startPage,
             endPage = endPage,
-            pageThumbnails = pageThumbnails,
+            pdfFile = pdfFile,
             onSelectPage = { tapped ->
                 when {
                     tapped < startPage -> onUpdateRange(tapped, endPage)
