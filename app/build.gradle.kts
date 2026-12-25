@@ -34,9 +34,6 @@ android {
     }
 
     buildTypes {
-        debug {
-            applicationIdSuffix = ".wordtest"
-        }
         release {
             isDebuggable = false
             isMinifyEnabled = true
