@@ -34,6 +34,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".wordtest"
+        }
         release {
             isDebuggable = false
             isMinifyEnabled = true
@@ -72,6 +75,7 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)

@@ -644,4 +644,10 @@
     <string name="redact_scope_all_pages">Todas (%1$d)</string>
     <string name="redact_scope_single_page">Solo pág. %1$d</string>
     <string name="redact_page_stepper_label">Página a censurar (1–%1$d)</string>
+    <string name="tool_word_to_pdf_title">Word a PDF</string>
+    <string name="tool_word_to_pdf_badge">Solo texto</string>
+    <string name="tool_word_to_pdf_subtitle">Convierte el texto de .docx a PDF</string>
+    <string name="tool_word_to_pdf_cta">Exportar PDF</string>
+    <string name="tool_word_to_pdf_result">PDF de Word listo.</string>
+    <string name="stamp_password_label">Contraseña para abrir (opcional)</string>
 </resources>

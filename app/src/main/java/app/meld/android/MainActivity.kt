@@ -189,6 +189,9 @@ class MainActivity : ComponentActivity() {
                         onUpdateStampText = { text ->
                             viewModel.updateOptions { it.copy(stampText = text) }
                         },
+                        onUpdateStampPassword = { password ->
+                            viewModel.updateOptions { it.copy(stampPassword = password) }
+                        },
                         onUpdateQrPayload = { payload ->
                             viewModel.updateOptions { it.copy(qrPayloadText = payload) }
                         },
