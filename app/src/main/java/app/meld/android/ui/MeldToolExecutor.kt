@@ -171,8 +171,14 @@ internal object MeldToolExecutor {
                 }
             }
             MeldToolId.LOCK_STAMP -> {
-                DocumentEngine.stampWatermark(ensurePdfInput(context, inputFile), outFile, opts.stampText) { cur, tot ->
+                val stamped = DocumentEngine.stampWatermark(ensurePdfInput(context, inputFile), outFile, opts.stampText) { cur, tot ->
                     reportProgress(ProgressUnit.PAGE, cur, tot)
+                }
+                if (opts.stampPassword.isEmpty()) {
+                    stamped
+                } else {
+                    app.meld.android.engine.lockPdf(outFile, opts.stampPassword)
+                    "$stamped and locked with your password"
                 }
             }
             MeldToolId.REDACT -> {
@@ -317,6 +323,13 @@ internal object MeldToolExecutor {
                     actualOutFile.writeText(manifestText)
                     context.getString(R.string.vm_unzip_all, res.extractedFiles.size, totalFormatted)
                 }
+            }
+            MeldToolId.WORD_TO_PDF -> {
+                require(inputFile.isFile && inputFile.extension.equals("docx", ignoreCase = true)) {
+                    "Pick a .docx file first."
+                }
+                app.meld.android.engine.wordToPdf(inputFile, outFile)
+                "Converted the document text to PDF"
             }
             MeldToolId.PPTX_TO_PDF -> {
                 val pptxFile = ensurePptxInput(context, inputFile)
