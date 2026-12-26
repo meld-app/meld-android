@@ -157,6 +157,7 @@
     <string name="aim_for_label">OBJETIVO</string>
     <string name="unit_kb">KB</string>
     <string name="kb_value_format">%1$d KB</string>
+    <string name="mb_value_format">%1$d MB</string>
     <string name="custom_preset_label">Personalizado</string>
     <string name="custom_kb_input_label">Límite personalizado (10–%1$d KB)</string>
     <string name="before_now_label">Ahora</string>

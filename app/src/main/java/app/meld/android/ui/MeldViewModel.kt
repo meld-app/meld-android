@@ -1353,10 +1353,13 @@ class MeldViewModel : ViewModel() {
         val clampedPdfImagePage = current.pdfImagePage.coerceIn(1, pages)
         val clampedPptxImageSlide = current.pptxImageSlide.coerceIn(1, slides)
         val fileKb = (info.sizeBytes / 1024L).toInt().coerceAtLeast(10)
-        val sensibleTargetKb = if (current.targetKb >= fileKb && fileKb >= 16) {
-            (fileKb * 0.6f).toInt().coerceIn(10, fileKb - 2)
-        } else {
-            current.targetKb.coerceIn(10, maxOf(40, fileKb))
+        val sensibleTargetKb = when {
+            fileKb >= 200 && (current.targetKb >= fileKb || current.targetKb < fileKb / 10) ->
+                (fileKb * 0.6f).toInt().coerceIn(40, 2048)
+            current.targetKb >= fileKb && fileKb >= 16 ->
+                (fileKb * 0.6f).toInt().coerceIn(10, fileKb - 2)
+            else ->
+                current.targetKb.coerceIn(10, maxOf(40, minOf(fileKb, 4096)))
         }
         return current.copy(
             pageRangeStart = start,
