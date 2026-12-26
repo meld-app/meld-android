@@ -234,10 +234,17 @@ class MeldViewModel : ViewModel() {
     }
 
     fun openTask(tool: MeldToolId) {
-        _uiState.update {
-            it.copy(
+        _uiState.update { state ->
+            val freshOptions = if (tool == MeldToolId.PDF_ORGANIZE) {
+                val pages = (state.selectedFile?.pageCount ?: 4).coerceAtLeast(1)
+                state.options.copy(organizePages = (1..pages).map { PdfOrganizePageSpec(it, 0) })
+            } else {
+                state.options
+            }
+            state.copy(
                 route = MeldScreenRoute.Task(tool),
-                stagedBatchFiles = seedBatchForTool(tool, it.selectedFile),
+                options = freshOptions,
+                stagedBatchFiles = seedBatchForTool(tool, state.selectedFile),
                 bannerMessage = null,
                 isBannerError = false
             )
@@ -781,7 +788,7 @@ class MeldViewModel : ViewModel() {
                             isSelectedFileSample = false,
                             route = if (stayOnTask) it.route else MeldScreenRoute.Home,
                             activeTab = if (stayOnTask) it.activeTab else DockTab.STUDIO,
-                            stagedBatchFiles = if (stayOnTask && activeTaskTool != null) {
+                            stagedBatchFiles = if (stayOnTask) {
                                 seedBatchForTool(activeTaskTool, imported)
                             } else {
                                 emptyList()

@@ -627,6 +627,8 @@
     <string name="organize_rotate_angle">%1$d°</string>
     <string name="organize_reset">Restablecer</string>
     <string name="cd_rotate_page">Rotar página 90 grados</string>
+    <string name="cd_rotate_page_left">Rotar página 90 grados a la izquierda</string>
+    <string name="cd_duplicate_page">Duplicar página</string>
     <string name="cd_delete_page">Quitar página</string>
     <string name="organize_cta_pages">Guardar PDF (%1$d pág.)</string>
 

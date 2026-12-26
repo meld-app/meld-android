@@ -19,8 +19,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.RotateLeft
 import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -78,6 +82,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PdfOrganizeTaskControls(
     file: SelectedFileInfo?,
@@ -89,26 +94,6 @@ internal fun PdfOrganizeTaskControls(
     val totalPages = (file?.pageCount ?: 4).coerceAtLeast(1)
     val effectivePages = remember(pages, totalPages) {
         if (pages.isNotEmpty()) pages else (1..totalPages).map { PdfOrganizePageSpec(it, 0) }
-    }
-
-    val thumbs = remember(pdfFile?.absolutePath) { mutableStateMapOf<Int, Bitmap?>() }
-    LaunchedEffect(pdfFile?.absolutePath, totalPages) {
-        if (pdfFile != null) {
-            for (pageNum in 1..min(totalPages, 24)) {
-                if (!thumbs.containsKey(pageNum)) {
-                    val bmp = renderPdfPageThumbAt(pdfFile, pageNum - 1, maxDim = 180)
-                    thumbs[pageNum] = bmp
-                }
-            }
-        }
-    }
-    DisposableEffect(pdfFile?.absolutePath) {
-        onDispose {
-            thumbs.values.forEach { bmp ->
-                if (bmp != null && !bmp.isRecycled) bmp.recycle()
-            }
-            thumbs.clear()
-        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -146,7 +131,20 @@ internal fun PdfOrganizeTaskControls(
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             effectivePages.forEachIndexed { idx, spec ->
-                val thumb = thumbs[spec.originalPage1Based]
+                var thumb by remember(pdfFile?.absolutePath, spec.originalPage1Based) {
+                    mutableStateOf<Bitmap?>(null)
+                }
+                LaunchedEffect(pdfFile?.absolutePath, spec.originalPage1Based) {
+                    thumb = if (pdfFile != null) {
+                        renderPdfPageThumbAt(pdfFile, spec.originalPage1Based - 1, maxDim = 180)
+                    } else null
+                }
+                DisposableEffect(thumb) {
+                    val bmp = thumb
+                    onDispose {
+                        if (bmp != null && !bmp.isRecycled) bmp.recycle()
+                    }
+                }
                 TactileCard(
                     backgroundColor = colors.surface,
                     cornerRadius = 16.dp,
@@ -167,9 +165,10 @@ internal fun PdfOrganizeTaskControls(
                                 .background(colors.paperFill),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (thumb != null && !thumb.isRecycled) {
+                            val activeThumb = thumb
+                            if (activeThumb != null && !activeThumb.isRecycled) {
                                 Image(
-                                    bitmap = thumb.asImageBitmap(),
+                                    bitmap = activeThumb.asImageBitmap(),
                                     contentDescription = stringResource(R.string.organize_page_badge, spec.originalPage1Based),
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier
@@ -185,7 +184,7 @@ internal fun PdfOrganizeTaskControls(
                             }
                         }
 
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -211,60 +210,85 @@ internal fun PdfOrganizeTaskControls(
                                     }
                                 }
                             }
-                        }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TactileCircleIconButton(
-                                icon = Icons.Default.KeyboardArrowUp,
-                                contentDescription = stringResource(R.string.cd_move_up),
-                                enabled = idx > 0,
-                                size = 34.dp,
-                                onClick = {
-                                    if (idx > 0) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TactileCircleIconButton(
+                                    icon = Icons.Default.KeyboardArrowUp,
+                                    contentDescription = stringResource(R.string.cd_move_up),
+                                    enabled = idx > 0,
+                                    size = 36.dp,
+                                    onClick = {
+                                        if (idx > 0) {
+                                            val next = effectivePages.toMutableList()
+                                            val item = next.removeAt(idx)
+                                            next.add(idx - 1, item)
+                                            onUpdatePages(next)
+                                        }
+                                    }
+                                )
+                                TactileCircleIconButton(
+                                    icon = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = stringResource(R.string.cd_move_down),
+                                    enabled = idx < effectivePages.lastIndex,
+                                    size = 36.dp,
+                                    onClick = {
+                                        if (idx < effectivePages.lastIndex) {
+                                            val next = effectivePages.toMutableList()
+                                            val item = next.removeAt(idx)
+                                            next.add(idx + 1, item)
+                                            onUpdatePages(next)
+                                        }
+                                    }
+                                )
+                                TactileCircleIconButton(
+                                    icon = Icons.AutoMirrored.Filled.RotateLeft,
+                                    contentDescription = stringResource(R.string.cd_rotate_page_left),
+                                    size = 36.dp,
+                                    onClick = {
                                         val next = effectivePages.toMutableList()
-                                        val item = next.removeAt(idx)
-                                        next.add(idx - 1, item)
+                                        val updatedRot = (spec.rotationDeg + 270) % 360
+                                        next[idx] = spec.copy(rotationDeg = updatedRot)
                                         onUpdatePages(next)
                                     }
-                                }
-                            )
-                            TactileCircleIconButton(
-                                icon = Icons.Default.KeyboardArrowDown,
-                                contentDescription = stringResource(R.string.cd_move_down),
-                                enabled = idx < effectivePages.lastIndex,
-                                size = 34.dp,
-                                onClick = {
-                                    if (idx < effectivePages.lastIndex) {
+                                )
+                                TactileCircleIconButton(
+                                    icon = Icons.AutoMirrored.Filled.RotateRight,
+                                    contentDescription = stringResource(R.string.cd_rotate_page),
+                                    size = 36.dp,
+                                    onClick = {
                                         val next = effectivePages.toMutableList()
-                                        val item = next.removeAt(idx)
-                                        next.add(idx + 1, item)
+                                        val updatedRot = (spec.rotationDeg + 90) % 360
+                                        next[idx] = spec.copy(rotationDeg = updatedRot)
                                         onUpdatePages(next)
                                     }
-                                }
-                            )
-                            TactileCircleIconButton(
-                                icon = Icons.AutoMirrored.Filled.RotateRight,
-                                contentDescription = stringResource(R.string.cd_rotate_page),
-                                size = 34.dp,
-                                onClick = {
-                                    val next = effectivePages.toMutableList()
-                                    val updatedRot = (spec.rotationDeg + 90) % 360
-                                    next[idx] = spec.copy(rotationDeg = updatedRot)
-                                    onUpdatePages(next)
-                                }
-                            )
-                            TactileCircleIconButton(
-                                icon = Icons.Default.Delete,
-                                contentDescription = stringResource(R.string.cd_delete_page),
-                                enabled = effectivePages.size > 1,
-                                size = 34.dp,
-                                onClick = {
-                                    if (effectivePages.size > 1) {
-                                        val next = effectivePages.toMutableList().apply { removeAt(idx) }
+                                )
+                                TactileCircleIconButton(
+                                    icon = Icons.Default.ContentCopy,
+                                    contentDescription = stringResource(R.string.cd_duplicate_page),
+                                    enabled = effectivePages.size < 64,
+                                    size = 36.dp,
+                                    onClick = {
+                                        val next = effectivePages.toMutableList()
+                                        next.add(idx + 1, spec.copy())
                                         onUpdatePages(next)
                                     }
-                                }
-                            )
+                                )
+                                TactileCircleIconButton(
+                                    icon = Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.cd_delete_page),
+                                    enabled = effectivePages.size > 1,
+                                    size = 36.dp,
+                                    onClick = {
+                                        if (effectivePages.size > 1) {
+                                            val next = effectivePages.toMutableList().apply { removeAt(idx) }
+                                            onUpdatePages(next)
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
