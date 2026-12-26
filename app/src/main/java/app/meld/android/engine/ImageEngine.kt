@@ -504,10 +504,21 @@ object ImageEngine {
     fun stripImageExif(inputFile: File, outputFile: File): String {
         val inExt = inputFile.extension.lowercase()
         val outExt = outputFile.extension.lowercase()
-        val sameContainer = (inExt in setOf("jpg", "jpeg") && outExt in setOf("jpg", "jpeg")) ||
+        val isJpegIn = inExt in setOf("jpg", "jpeg")
+        val sameContainer = (isJpegIn && outExt in setOf("jpg", "jpeg")) ||
             (inExt == "png" && outExt == "png") ||
             (inExt == "webp" && outExt == "webp")
-        if (sameContainer) {
+        val jpegNeedsPixelRotation = if (isJpegIn) {
+            val orientation = runCatching {
+                ExifInterface(inputFile.absolutePath)
+                    .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+            orientation != ExifInterface.ORIENTATION_UNDEFINED &&
+                orientation != ExifInterface.ORIENTATION_NORMAL
+        } else {
+            false
+        }
+        if (sameContainer && !jpegNeedsPixelRotation) {
             val stripped = MeldNativeBridge.stripImageMetadataLossless(inputFile, outputFile)
             if (stripped != null) {
                 return "Losslessly stripped $stripped EXIF & metadata segment(s) (${outExt.uppercase()}, zero re-encode)"
@@ -521,15 +532,27 @@ object ImageEngine {
         try {
             w = original.width
             h = original.height
-            if (normalizedOutExt == "jpg" || normalizedOutExt == "jpeg") {
-                val flat = flattenOnWhiteIfNeeded(original)
-                try {
-                    FileOutputStream(outputFile).use { flat.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-                } finally {
-                    if (flat !== original) flat.recycle()
+            when (normalizedOutExt) {
+                "jpg", "jpeg" -> {
+                    val flat = flattenOnWhiteIfNeeded(original)
+                    try {
+                        FileOutputStream(outputFile).use { flat.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                    } finally {
+                        if (flat !== original) flat.recycle()
+                    }
                 }
-            } else {
-                FileOutputStream(outputFile).use { original.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                "webp" -> {
+                    val webpFormat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        Bitmap.CompressFormat.WEBP_LOSSY
+                    } else {
+                        @Suppress("DEPRECATION")
+                        Bitmap.CompressFormat.WEBP
+                    }
+                    FileOutputStream(outputFile).use { original.compress(webpFormat, 95, it) }
+                }
+                else -> {
+                    FileOutputStream(outputFile).use { original.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
             }
         } finally {
             original.recycle()

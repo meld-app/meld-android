@@ -380,6 +380,7 @@ mod tests {
         jpg.extend_from_slice(&[0xFF, 0xE2]);
         jpg.extend_from_slice(&((icc.len() + 2) as u16).to_be_bytes());
         jpg.extend_from_slice(icc);
+        jpg.extend_from_slice(&[0xFF, 0xEE, 0x00, 0x08, b'A', b'd', b'o', b'b', b'e', 0x01]); // APP14 (keep)
         jpg.extend_from_slice(&[0xFF, 0xFE, 0x00, 0x05, b'G', b'P', b'S']); // COM
         jpg.extend_from_slice(&[0xFF, 0xDA, 0x00, 0x04, 0x11, 0x22, 0x33, 0xFF, 0xD9]); // SOS + EOI
         fs::write(&jpg_in, &jpg).unwrap();
@@ -394,6 +395,7 @@ mod tests {
         assert!(!out_jpg.windows(4).any(|w| w == b"Exif"));
         assert!(!out_jpg.windows(3).any(|w| w == b"GPS"));
         assert!(out_jpg.windows(11).any(|w| w == b"ICC_PROFILE"));
+        assert!(out_jpg.windows(5).any(|w| w == b"Adobe"));
         assert!(out_jpg.ends_with(&[0x11, 0x22, 0x33, 0xFF, 0xD9]));
 
         // Synthetic PNG with IHDR, eXIf (strip), tEXt (strip), IDAT (keep), IEND

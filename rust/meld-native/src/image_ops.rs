@@ -74,9 +74,9 @@ fn strip_jpeg_metadata(bytes: &[u8]) -> Result<(Vec<u8>, usize), String> {
         let payload = &bytes[pos + 2..pos + seg_len];
 
         let should_strip = match marker {
-            0xE1 | 0xED | 0xEE | 0xFE => true, // APP1 (EXIF/XMP), APP13 (IPTC), APP14, COM
+            0xE1 | 0xED | 0xFE => true,        // APP1 (EXIF/XMP), APP13 (IPTC), COM
             0xE2 => !payload.starts_with(b"ICC_PROFILE\0"), // Preserve ICC color profiles
-            0xE3..=0xEC | 0xEF => true,        // Other vendor APPn metadata segments
+            0xE3..=0xEC | 0xEF => true,        // Other vendor APPn metadata segments (keep 0xEE APP14 Adobe color transform)
             _ => false,
         };
 
