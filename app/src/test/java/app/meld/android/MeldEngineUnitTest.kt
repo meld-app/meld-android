@@ -1023,4 +1023,26 @@ class MeldEngineUnitTest {
             assertTrue(slot.topNorm + slot.heightNorm <= 1f)
         }
     }
+
+    @Test
+    fun inferExtensionFromMime_handlesModernOfficeHeicCsvAndZipTypes() {
+        assertEquals("heic", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("image/heic"))
+        assertEquals("heif", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("image/HEIF; charset=utf-8"))
+        assertEquals(
+            "pptx",
+            app.meld.android.ui.MeldViewModel.inferExtensionFromMime(
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            )
+        )
+        assertEquals(
+            "xlsx",
+            app.meld.android.ui.MeldViewModel.inferExtensionFromMime(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+        )
+        assertEquals("csv", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("text/csv"))
+        assertEquals("csv", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("text/comma-separated-values"))
+        assertEquals("tsv", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("text/tab-separated-values"))
+        assertEquals("zip", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("application/x-zip-compressed"))
+    }
 }

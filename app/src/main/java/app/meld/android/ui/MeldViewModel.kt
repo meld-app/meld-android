@@ -90,8 +90,30 @@ data class MeldUiState(
 
 class MeldViewModel : ViewModel() {
 
-    private companion object {
-        const val PREFS_NAME = "meld_prefs"
+    companion object {
+        internal fun inferExtensionFromMime(mime: String?): String? {
+            val clean = mime?.lowercase()?.substringBefore(';')?.trim() ?: return null
+            if (clean.isEmpty()) return null
+            return when (clean) {
+                "image/heic" -> "heic"
+                "image/heif" -> "heif"
+                "image/jpeg", "image/jpg" -> "jpg"
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                "application/pdf" -> "pdf"
+                "application/zip", "application/x-zip-compressed" -> "zip"
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xlsx"
+                "text/csv", "text/comma-separated-values" -> "csv"
+                "text/tab-separated-values" -> "tsv"
+                "text/plain" -> "txt"
+                else -> runCatching {
+                    MimeTypeMap.getSingleton().getExtensionFromMimeType(clean)
+                }.getOrNull()
+            }
+        }
+
+        private const val PREFS_NAME = "meld_prefs"
         const val KEY_AUTO_DOWNLOADS = "default_save_to_downloads"
         const val KEY_THEME_MODE = "app_theme_mode"
         const val KEY_HANDOUT_PAGES = "handout_pages_per_sheet"
@@ -752,14 +774,17 @@ class MeldViewModel : ViewModel() {
                 result.onSuccess { imported ->
                     _uiState.update {
                         val activeTaskTool = (it.route as? MeldScreenRoute.Task)?.tool
+                        val stayOnTask = activeTaskTool != null && activeTaskTool.acceptsExtension(imported.extension)
                         it.copy(
                             isProcessing = false,
                             selectedFile = imported,
                             isSelectedFileSample = false,
-                            stagedBatchFiles = if (activeTaskTool != null) {
+                            route = if (stayOnTask) it.route else MeldScreenRoute.Home,
+                            activeTab = if (stayOnTask) it.activeTab else DockTab.STUDIO,
+                            stagedBatchFiles = if (stayOnTask && activeTaskTool != null) {
                                 seedBatchForTool(activeTaskTool, imported)
                             } else {
-                                it.stagedBatchFiles
+                                emptyList()
                             },
                             options = clampOptionsForFile(imported, it.options),
                             bannerMessage = context.getString(R.string.vm_ready_file, imported.cleanTitle),
@@ -879,7 +904,10 @@ class MeldViewModel : ViewModel() {
                     }
                     val targetTool = when {
                         imported.all { it.extension.equals("pdf", ignoreCase = true) } -> MeldToolId.PDF_MERGE
-                        imported.all { MeldToolId.COLLAGE.acceptsExtension(it.extension) } -> MeldToolId.COLLAGE
+                        imported.all { MeldToolId.COLLAGE.acceptsExtension(it.extension) } -> {
+                            if (imported.size > MeldToolId.COLLAGE.maxBatchCount) MeldToolId.IMG_TO_PDF
+                            else MeldToolId.COLLAGE
+                        }
                         else -> MeldToolId.PACK_ZIP
                     }
                     val trimmedBatch = imported.take(targetTool.maxBatchCount)
@@ -950,12 +978,13 @@ class MeldViewModel : ViewModel() {
 
         val candidateExt = if (sanitized.contains('.')) sanitized.substringAfterLast('.', "") else ""
         val withExt = if (VALID_EXT_REGEX.matches(candidateExt)) {
-            sanitized
+            val baseCapped = sanitized.substringBeforeLast('.').take(80).ifBlank { "document" }
+            "$baseCapped.$candidateExt"
         } else {
             val mime = resolver.getType(uri)
-            val inferred = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
-            val baseOnly = sanitized.substringBeforeLast('.').ifBlank { "document" }
-            if (!inferred.isNullOrBlank()) "$baseOnly.$inferred" else sanitized
+            val inferred = inferExtensionFromMime(mime)
+            val baseOnly = sanitized.substringBeforeLast('.').take(80).ifBlank { "document" }
+            if (!inferred.isNullOrBlank()) "$baseOnly.$inferred" else baseOnly
         }
 
         val importDir = File(context.cacheDir, "imports").apply { mkdirs() }
