@@ -18,3 +18,6 @@
     *;
 }
 
+
+# Optional JPEG2000 codec referenced by pdfbox-android
+-dontwarn com.gemalto.jp2.**

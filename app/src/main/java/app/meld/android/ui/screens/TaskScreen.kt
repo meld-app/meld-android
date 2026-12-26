@@ -111,6 +111,7 @@ fun MeldTaskScreen(
     onUpdateResizePercent: (Int) -> Unit,
     onToggleStudioFrame: (Boolean) -> Unit,
     onUpdateStampText: (String) -> Unit,
+    onUpdateStampPassword: (String) -> Unit = {},
     onUpdateHandoutMode: (Int) -> Unit,
     onUpdateQrPayload: (String) -> Unit,
     onUpdatePageRange: (Int, Int) -> Unit,
@@ -294,7 +295,9 @@ fun MeldTaskScreen(
                             MeldToolId.LOCK_STAMP -> {
                                 StampTaskControls(
                                     stampText = options.stampText,
-                                    onUpdateStampText = onUpdateStampText
+                                    onUpdateStampText = onUpdateStampText,
+                                    password = options.stampPassword,
+                                    onUpdatePassword = onUpdateStampPassword
                                 )
                             }
 

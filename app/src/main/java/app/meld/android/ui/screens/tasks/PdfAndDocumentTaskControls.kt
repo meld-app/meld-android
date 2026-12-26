@@ -427,7 +427,9 @@ internal fun PageStepperCard(
 @Composable
 internal fun StampTaskControls(
     stampText: String,
-    onUpdateStampText: (String) -> Unit
+    onUpdateStampText: (String) -> Unit,
+    password: String,
+    onUpdatePassword: (String) -> Unit
 ) {
     val colors = meldColors
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -455,6 +457,14 @@ internal fun StampTaskControls(
                 )
             }
         }
+
+        MeldOutlinedTextField(
+            value = password,
+            onValueChange = { onUpdatePassword(it.take(32)) },
+            labelText = stringResource(R.string.stamp_password_label),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

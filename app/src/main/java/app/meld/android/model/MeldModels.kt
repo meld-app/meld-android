@@ -433,6 +433,17 @@ enum class MeldToolId(
     // ========================
     // PPTX & SLIDES STUDIO
     // ========================
+    WORD_TO_PDF(
+        titleRes = R.string.tool_word_to_pdf_title,
+        badgeRes = R.string.tool_word_to_pdf_badge,
+        subtitleRes = R.string.tool_word_to_pdf_subtitle,
+        ctaLabelRes = R.string.tool_word_to_pdf_cta,
+        resultHeadlineRes = R.string.tool_word_to_pdf_result,
+        mode = MeldMode.CONVERT,
+        category = MeldCategory.PDF_DOCS,
+        supportedExtensions = setOf("docx"),
+        outputExtension = "pdf"
+    ),
     PPTX_TO_PDF(
         titleRes = R.string.tool_pptx_to_pdf_title,
         badgeRes = R.string.tool_pptx_to_pdf_badge,
@@ -622,6 +633,7 @@ enum class MeldToolId(
         TABLE_CONVERT -> setOf("csv", "tsv", "table", "spreadsheet", "json")
         PACK_ZIP -> setOf("zip", "archive", "compress", "pack", "bundle")
         UNZIP -> setOf("zip", "unzip", "extract", "archive", "unpack", "decompress")
+        WORD_TO_PDF -> setOf("word", "docx", "pdf")
         PPTX_TO_PDF -> setOf("ppt", "pptx", "slides", "powerpoint", "pdf")
         PPTX_TO_PNG -> setOf("ppt", "pptx", "slides", "powerpoint", "png", "image", "zip")
         PPTX_TO_JPG -> setOf("ppt", "pptx", "slides", "powerpoint", "jpg", "jpeg", "image", "zip")
@@ -703,6 +715,7 @@ data class ToolOptions(
     val resizePercent: Int = 75,
     val addStudioFrame: Boolean = true,
     val stampText: String = "CONFIDENTIAL • MELD VERIFIED",
+    val stampPassword: String = "",
     val handoutPagesPerSheet: Int = 3,
     val qrPayloadText: String = "https://github.com/meld-app",
     val pageRangeStart: Int = 1,

@@ -641,4 +641,10 @@
     <string name="redact_scope_all_pages">All %1$d pages</string>
     <string name="redact_scope_single_page">Page %1$d only</string>
     <string name="redact_page_stepper_label">Preview &amp; redact page (1–%1$d)</string>
+    <string name="tool_word_to_pdf_title">Word to PDF</string>
+    <string name="tool_word_to_pdf_badge">Text only</string>
+    <string name="tool_word_to_pdf_subtitle">Convert .docx text to PDF</string>
+    <string name="tool_word_to_pdf_cta">Export PDF</string>
+    <string name="tool_word_to_pdf_result">Word PDF ready.</string>
+    <string name="stamp_password_label">Password to open (optional)</string>
 </resources>
