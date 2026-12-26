@@ -655,4 +655,11 @@
     <string name="redact_clear_boxes">Clear all</string>
     <string name="metadata_preview_header">DETECTED METADATA TO REMOVE</string>
     <string name="metadata_preview_clean">No obvious author, GPS, or camera tags detected — safe to verify and clean.</string>
+
+    <string name="tool_word_to_pdf_title">Word to PDF</string>
+    <string name="tool_word_to_pdf_badge">Text only</string>
+    <string name="tool_word_to_pdf_subtitle">Convert .docx text to PDF</string>
+    <string name="tool_word_to_pdf_cta">Export PDF</string>
+    <string name="tool_word_to_pdf_result">Word PDF ready.</string>
+    <string name="stamp_password_label">Password to open (optional)</string>
 </resources>

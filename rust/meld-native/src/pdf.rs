@@ -188,6 +188,12 @@ pub fn sanitize_pdf(input_path: &str, output_path: &str) -> Result<usize, String
     for (&obj_id, obj) in doc.objects.iter_mut() {
         match obj {
             Object::Dictionary(dict) => {
+                // Remove comment author names. Form fields also use /T, so keep widgets.
+                let is_comment = dict.has(b"Rect")
+                    && matches!(dict.get(b"Subtype").and_then(|s| s.as_name()), Ok(name) if name != b"Widget");
+                if is_comment {
+                    dict.remove(b"T");
+                }
                 if let Some(Object::Reference(meta_id)) = dict.remove(b"Metadata") {
                     metadata_obj_ids.push(meta_id);
                 }

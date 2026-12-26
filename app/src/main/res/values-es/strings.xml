@@ -658,4 +658,11 @@
     <string name="redact_clear_boxes">Limpiar todo</string>
     <string name="metadata_preview_header">METADATOS DETECTADOS</string>
     <string name="metadata_preview_clean">No se detectaron etiquetas evidentes de autor, GPS o cámara.</string>
+
+    <string name="tool_word_to_pdf_title">Word a PDF</string>
+    <string name="tool_word_to_pdf_badge">Solo texto</string>
+    <string name="tool_word_to_pdf_subtitle">Convierte el texto de .docx a PDF</string>
+    <string name="tool_word_to_pdf_cta">Exportar PDF</string>
+    <string name="tool_word_to_pdf_result">PDF de Word listo.</string>
+    <string name="stamp_password_label">Contraseña para abrir (opcional)</string>
 </resources>
