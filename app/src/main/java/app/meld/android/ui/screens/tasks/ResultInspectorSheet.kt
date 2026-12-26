@@ -5,6 +5,8 @@ import app.meld.android.R
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,11 +47,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import app.meld.android.model.ConversionResult
 import app.meld.android.model.SelectedFileInfo
 import app.meld.android.ui.components.TactileCard
+import app.meld.android.ui.components.TactileChipPill
 import app.meld.android.ui.components.TactileCircleIconButton
 import app.meld.android.ui.components.TactilePillButton
 import app.meld.android.ui.components.ZipInspectEntry
@@ -406,17 +415,21 @@ internal fun ResultOutputInspectorSheet(
                         ) {
                             val bmp = pageBmp
                             if (bmp != null && !bmp.isRecycled) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
+                                ZoomablePreviewImage(
+                                    bitmap = bmp,
                                     contentDescription = stringResource(R.string.cd_result_preview),
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize()
+                                    resetKey = "${file.absolutePath}_$currentIndex"
                                 )
                             } else {
                                 CircularProgressIndicator(color = colors.coral)
                             }
                         }
                     }
+                    Text(
+                        text = stringResource(R.string.inspector_zoom_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
                 }
 
                 else -> {
@@ -454,19 +467,98 @@ internal fun ResultOutputInspectorSheet(
                         ) {
                             val bmp = imgBmp
                             if (bmp != null && !bmp.isRecycled) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
+                                ZoomablePreviewImage(
+                                    bitmap = bmp,
                                     contentDescription = stringResource(R.string.cd_result_preview),
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize()
+                                    resetKey = file.absolutePath
                                 )
                             } else {
                                 CircularProgressIndicator(color = colors.coral)
                             }
                         }
                     }
+                    Text(
+                        text = stringResource(R.string.inspector_zoom_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ZoomablePreviewImage(
+    bitmap: android.graphics.Bitmap,
+    contentDescription: String,
+    resetKey: Any
+) {
+    var scale by remember(resetKey) { mutableFloatStateOf(1f) }
+    var offset by remember(resetKey) { mutableStateOf(Offset.Zero) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .onSizeChanged { boxSize = it }
+            .pointerInput(resetKey) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        if (scale > 1.05f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = 2.5f
+                        }
+                    }
+                )
+            }
+            .pointerInput(resetKey) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    val nextScale = (scale * zoom).coerceIn(1f, 4f)
+                    if (nextScale <= 1.01f) {
+                        scale = 1f
+                        offset = Offset.Zero
+                    } else {
+                        val maxX = ((nextScale - 1f) * boxSize.width) / 2f
+                        val maxY = ((nextScale - 1f) * boxSize.height) / 2f
+                        scale = nextScale
+                        offset = Offset(
+                            x = (offset.x + pan.x).coerceIn(-maxX, maxX),
+                            y = (offset.y + pan.y).coerceIn(-maxY, maxY)
+                        )
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                }
+        )
+        if (scale > 1.05f) {
+            TactileChipPill(
+                label = stringResource(R.string.inspector_reset_zoom),
+                selected = false,
+                onClick = {
+                    scale = 1f
+                    offset = Offset.Zero
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+            )
         }
     }
 }
