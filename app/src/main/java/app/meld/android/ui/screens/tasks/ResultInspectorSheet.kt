@@ -145,7 +145,8 @@ internal fun ResultOutputInspectorSheet(
                             backgroundColor = colors.mint,
                             contentColor = colors.inkOnAccent,
                             onClick = onCopyText,
-                            height = 40.dp
+                            height = 48.dp,
+                            fillWidth = false
                         )
                     }
                     if (wasTruncated) {
@@ -238,7 +239,9 @@ internal fun ResultOutputInspectorSheet(
                                                 onExtractZipEntry(file, entry.name)
                                             },
                                             backgroundColor = colors.lavender,
-                                            contentColor = colors.inkOnAccent
+                                            contentColor = colors.inkOnAccent,
+                                            height = 48.dp,
+                                            fillWidth = false
                                         )
                                     }
                                 }

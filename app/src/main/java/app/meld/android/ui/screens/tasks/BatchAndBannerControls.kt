@@ -188,7 +188,8 @@ internal fun BatchQueueHeaderCard(
                     backgroundColor = colors.inkOnAccent,
                     contentColor = colors.paperFill,
                     onClick = onPickFiles,
-                    height = 42.dp
+                    height = 48.dp,
+                    fillWidth = false
                 )
                 TactileChipPill(
                     label = stringResource(R.string.batch_add_sample),
