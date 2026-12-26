@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +47,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -307,16 +311,21 @@ internal fun RedactTaskControls(
                     onClick = { onToggleAllPages(false) }
                 )
             }
-            if (!allPages) {
-                PageStepperCard(
-                    title = stringResource(R.string.redact_page_stepper_label, totalPages),
-                    value = clampedPage,
-                    onMinus = { onUpdateTargetPage(max(1, clampedPage - 1)) },
-                    onPlus = { onUpdateTargetPage(minOf(totalPages, clampedPage + 1)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            PageStepperCard(
+                title = stringResource(
+                    if (allPages) R.string.redact_preview_page_stepper_label else R.string.redact_page_stepper_label,
+                    totalPages
+                ),
+                value = clampedPage,
+                onMinus = { onUpdateTargetPage(max(1, clampedPage - 1)) },
+                onPlus = { onUpdateTargetPage(minOf(totalPages, clampedPage + 1)) },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
+
+        val latestZones by rememberUpdatedState(selectedZones)
+        var draftStart by remember { mutableStateOf<Offset?>(null) }
+        var draftEnd by remember { mutableStateOf<Offset?>(null) }
 
         pdfPreview?.let { bmp ->
             val previewAspect = (bmp.width.toFloat() / max(1f, bmp.height.toFloat())).coerceIn(0.45f, 2.2f)
@@ -325,13 +334,17 @@ internal fun RedactTaskControls(
                 cornerRadius = MeldDimens.CardCorner,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = stringResource(R.string.redaction_targets_header, selectedZones.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textSecondary
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.redact_drag_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -344,7 +357,49 @@ internal fun RedactTaskControls(
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
                         )
-                        Canvas(modifier = Modifier.fillMaxSize()) {
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        down.consume()
+                                        val w = max(1f, size.width.toFloat())
+                                        val h = max(1f, size.height.toFloat())
+                                        val start = Offset(
+                                            (down.position.x / w).coerceIn(0f, 1f),
+                                            (down.position.y / h).coerceIn(0f, 1f)
+                                        )
+                                        draftStart = start
+                                        draftEnd = start
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            val pointer = event.changes.firstOrNull { it.id == down.id }
+                                                ?: event.changes.firstOrNull()
+                                                ?: break
+                                            pointer.consume()
+                                            if (!pointer.pressed) break
+                                            draftEnd = Offset(
+                                                (pointer.position.x / w).coerceIn(0f, 1f),
+                                                (pointer.position.y / h).coerceIn(0f, 1f)
+                                            )
+                                        }
+                                        val s = draftStart
+                                        val e = draftEnd
+                                        draftStart = null
+                                        draftEnd = null
+                                        if (s != null && e != null) {
+                                            val l = minOf(s.x, e.x)
+                                            val t = minOf(s.y, e.y)
+                                            val r = maxOf(s.x, e.x)
+                                            val b = maxOf(s.y, e.y)
+                                            if (r - l >= 0.03f && b - t >= 0.03f) {
+                                                onUpdateZones(latestZones + RedactionRect(l, t, r, b, label = "custom"))
+                                            }
+                                        }
+                                    }
+                                }
+                        ) {
                             for (zone in selectedZones) {
                                 val l = size.width * zone.left
                                 val t = size.height * zone.top
@@ -362,6 +417,39 @@ internal fun RedactTaskControls(
                                     style = Stroke(width = 2.dp.toPx())
                                 )
                             }
+                            val ds = draftStart
+                            val de = draftEnd
+                            if (ds != null && de != null) {
+                                val l = size.width * minOf(ds.x, de.x)
+                                val t = size.height * minOf(ds.y, de.y)
+                                val w = size.width * kotlin.math.abs(de.x - ds.x)
+                                val h = size.height * kotlin.math.abs(de.y - ds.y)
+                                drawRect(
+                                    color = colors.coral.copy(alpha = 0.30f),
+                                    topLeft = Offset(l, t),
+                                    size = Size(w, h)
+                                )
+                                drawRect(
+                                    color = colors.coral,
+                                    topLeft = Offset(l, t),
+                                    size = Size(w, h),
+                                    style = Stroke(width = 2.dp.toPx())
+                                )
+                            }
+                        }
+                    }
+                    if (selectedZones.isNotEmpty()) {
+                        MeldAdaptiveChipRow(horizontalSpacing = 8.dp) {
+                            TactileChipPill(
+                                label = stringResource(R.string.redact_undo_box),
+                                selected = false,
+                                onClick = { onUpdateZones(selectedZones.dropLast(1)) }
+                            )
+                            TactileChipPill(
+                                label = stringResource(R.string.redact_clear_boxes),
+                                selected = false,
+                                onClick = { onUpdateZones(emptyList()) }
+                            )
                         }
                     }
                 }

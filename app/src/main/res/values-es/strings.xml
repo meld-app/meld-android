@@ -648,4 +648,8 @@
     <string name="redact_scope_all_pages">Todas (%1$d)</string>
     <string name="redact_scope_single_page">Solo pág. %1$d</string>
     <string name="redact_page_stepper_label">Página a censurar (1–%1$d)</string>
+    <string name="redact_preview_page_stepper_label">Vista previa (1–%1$d) — aplica a todas</string>
+    <string name="redact_drag_hint">Arrastra sobre la página para dibujar áreas de censura o usa los preajustes.</string>
+    <string name="redact_undo_box">Deshacer</string>
+    <string name="redact_clear_boxes">Limpiar todo</string>
 </resources>
