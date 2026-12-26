@@ -1045,4 +1045,23 @@ class MeldEngineUnitTest {
         assertEquals("tsv", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("text/tab-separated-values"))
         assertEquals("zip", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("application/x-zip-compressed"))
     }
+
+    @Test
+    fun downmixPcm16ToStereo_averagesSixChannelsIntoTwoChannelFrames() {
+        val frameCount = 2
+        val inChannels = 6
+        val pcm = ByteBuffer.allocate(frameCount * inChannels * 2).order(ByteOrder.LITTLE_ENDIAN)
+        // Frame 0: left half [3000, 6000, 9000] -> avg 6000; right half [-3000, 0, 3000] -> avg 0
+        listOf(3000, 6000, 9000, -3000, 0, 3000).forEach { pcm.putShort(it.toShort()) }
+        // Frame 1: left half [1000, 1000, 1000] -> 1000; right half [-2000, -2000, -2000] -> -2000
+        listOf(1000, 1000, 1000, -2000, -2000, -2000).forEach { pcm.putShort(it.toShort()) }
+
+        val stereo = MediaEngine.downmixPcm16ToStereo(pcm.array(), pcm.array().size, inChannels)
+        assertEquals(frameCount * 4, stereo.size)
+        val out = ByteBuffer.wrap(stereo).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(6000.toShort(), out.short)
+        assertEquals(0.toShort(), out.short)
+        assertEquals(1000.toShort(), out.short)
+        assertEquals((-2000).toShort(), out.short)
+    }
 }
