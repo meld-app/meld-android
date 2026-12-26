@@ -469,7 +469,8 @@ internal fun SignPdfTaskControls(
             }
         }
 
-        if (pagePreview != null) {
+        pagePreview?.let { bmp ->
+            val previewAspect = (bmp.width.toFloat() / max(1f, bmp.height.toFloat())).coerceIn(0.45f, 2.2f)
             TactileCard(
                 backgroundColor = colors.surface,
                 cornerRadius = MeldDimens.CardCorner,
@@ -479,17 +480,15 @@ internal fun SignPdfTaskControls(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(595f / 842f)
+                            .aspectRatio(previewAspect)
                             .background(colors.paperFill)
                     ) {
-                        pagePreview?.let { bmp ->
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = stringResource(R.string.tool_sign_pdf_title),
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = stringResource(R.string.tool_sign_pdf_title),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val boxL = size.width * placement.leftNorm
                             val boxT = size.height * placement.topNorm

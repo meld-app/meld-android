@@ -318,7 +318,8 @@ internal fun RedactTaskControls(
             }
         }
 
-        if (pdfPreview != null) {
+        pdfPreview?.let { bmp ->
+            val previewAspect = (bmp.width.toFloat() / max(1f, bmp.height.toFloat())).coerceIn(0.45f, 2.2f)
             TactileCard(
                 backgroundColor = colors.surface,
                 cornerRadius = MeldDimens.CardCorner,
@@ -334,17 +335,15 @@ internal fun RedactTaskControls(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(595f / 842f)
+                            .aspectRatio(previewAspect)
                             .background(colors.paperFill)
                     ) {
-                        pdfPreview?.let { bmp ->
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = stringResource(R.string.cd_redact_preview),
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = stringResource(R.string.cd_redact_preview),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             for (zone in selectedZones) {
                                 val l = size.width * zone.left

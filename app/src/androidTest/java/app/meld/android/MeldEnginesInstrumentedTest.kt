@@ -336,4 +336,50 @@ class MeldEnginesInstrumentedTest {
         assertEquals(4, DocumentEngine.countPdfPages(redactedSingle))
         assertTrue(redactSummary.contains("page 2"))
     }
+
+    @Test
+    fun landscapePdf_preservesOrientationAcrossStampCompressRedactAndSign() {
+        val landscapeSrc = File(tempDir, "landscape_src.pdf")
+        val doc = android.graphics.pdf.PdfDocument()
+        val info = android.graphics.pdf.PdfDocument.PageInfo.Builder(842, 595, 1).create()
+        val page = doc.startPage(info)
+        page.canvas.drawColor(android.graphics.Color.WHITE)
+        page.canvas.drawText("WIDE SLIDE", 120f, 300f, android.graphics.Paint().apply { textSize = 36f })
+        doc.finishPage(page)
+        landscapeSrc.outputStream().use { doc.writeTo(it) }
+        doc.close()
+
+        fun firstPageSize(file: File): Pair<Int, Int> =
+            android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                android.graphics.pdf.PdfRenderer(pfd).use { r ->
+                    r.openPage(0).use { p -> p.width to p.height }
+                }
+            }
+
+        val stamped = File(tempDir, "landscape_stamped.pdf")
+        DocumentEngine.stampWatermark(landscapeSrc, stamped, "CONFIDENTIAL")
+        val (sw, sh) = firstPageSize(stamped)
+        assertTrue("stampWatermark should stay landscape ($sw x $sh)", sw > sh)
+
+        val compressed = File(tempDir, "landscape_compressed.pdf")
+        DocumentEngine.compressPdf(landscapeSrc, compressed, targetKb = 10)
+        val (cw, ch) = firstPageSize(compressed)
+        assertTrue("compressPdf should stay landscape ($cw x $ch)", cw > ch)
+
+        val redacted = File(tempDir, "landscape_redacted.pdf")
+        DocumentEngine.redactAndFlattenPdf(landscapeSrc, redacted, listOf(RedactionRect(0.1f, 0.2f, 0.9f, 0.3f)))
+        val (rw, rh) = firstPageSize(redacted)
+        assertTrue("redactAndFlattenPdf should stay landscape ($rw x $rh)", rw > rh)
+
+        val signed = File(tempDir, "landscape_signed.pdf")
+        DocumentEngine.signPdf(
+            inputFile = landscapeSrc,
+            outputFile = signed,
+            strokes = listOf(SignatureStroke(listOf(SignaturePoint(0.1f, 0.6f), SignaturePoint(0.8f, 0.4f)))),
+            typedName = "Om",
+            placement = SignaturePlacement.BOTTOM_RIGHT
+        )
+        val (xw, xh) = firstPageSize(signed)
+        assertTrue("signPdf should stay landscape ($xw x $xh)", xw > xh)
+    }
 }

@@ -57,12 +57,19 @@ object DocumentEngine {
         minHeight: Int = 1,
         maxDim: Int = MAX_PDF_BITMAP_DIM
     ): Pair<Int, Int> {
-        val w = max(rawWidth, minWidth).coerceAtLeast(1)
-        val h = max(rawHeight, minHeight).coerceAtLeast(1)
-        val largest = max(w, h)
-        if (largest <= maxDim) return w to h
-        val scale = maxDim.toFloat() / largest.toFloat()
-        return max(1, (w * scale).toInt()) to max(1, (h * scale).toInt())
+        val baseW = rawWidth.coerceAtLeast(1)
+        val baseH = rawHeight.coerceAtLeast(1)
+        val minLongEdge = max(minWidth, minHeight)
+        val upscale = if (minLongEdge > 1) {
+            max(1f, minLongEdge.toFloat() / max(baseW, baseH).toFloat())
+        } else {
+            1f
+        }
+        val upW = baseW * upscale
+        val upH = baseH * upscale
+        val largest = max(upW, upH)
+        val finalScale = if (largest > maxDim) maxDim.toFloat() / largest else 1f
+        return max(1, (upW * finalScale).toInt()) to max(1, (upH * finalScale).toInt())
     }
 
     /**
@@ -855,10 +862,14 @@ object DocumentEngine {
 
                 for (i in 0 until pageCount) {
                     onProgress?.invoke(i + 1, pageCount)
+                    var pageW = A4_WIDTH
+                    var pageH = A4_HEIGHT
                     val compressedBytes = renderer.openPage(i).use { page ->
-                        val rawW = max(120, (max(1, page.width) * scaleFactor).toInt())
-                        val rawH = max(160, (max(1, page.height) * scaleFactor).toInt())
-                        val (w, h) = boundedDimensions(rawW, rawH, 120, 160, MAX_PDF_BITMAP_DIM)
+                        pageW = max(1, page.width)
+                        pageH = max(1, page.height)
+                        val rawW = max(96, (pageW * scaleFactor).toInt())
+                        val rawH = max(96, (pageH * scaleFactor).toInt())
+                        val (w, h) = boundedDimensions(rawW, rawH, 1, 1, MAX_PDF_BITMAP_DIM)
 
                         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                         try {
@@ -885,9 +896,10 @@ object DocumentEngine {
                         decodeOpts
                     ) ?: throw IllegalStateException("Failed to decode compressed page $i")
                     try {
-                        val pageInfo = PdfDocument.PageInfo.Builder(A4_WIDTH, A4_HEIGHT, i + 1).create()
+                        val (outW, outH) = boundedDimensions(pageW, pageH, A4_WIDTH, A4_HEIGHT, MAX_PDF_BITMAP_DIM)
+                        val pageInfo = PdfDocument.PageInfo.Builder(outW, outH, i + 1).create()
                         val outPage = outDoc.startPage(pageInfo)
-                        val destRect = Rect(0, 0, A4_WIDTH, A4_HEIGHT)
+                        val destRect = Rect(0, 0, outW, outH)
                         outPage.canvas.drawBitmap(decoded, null, destRect, Paint(Paint.FILTER_BITMAP_FLAG))
                         outDoc.finishPage(outPage)
                     } finally {
