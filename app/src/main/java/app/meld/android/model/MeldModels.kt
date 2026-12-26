@@ -635,7 +635,7 @@ enum class MeldToolId(
 
     fun followUpTools(actualExtension: String = outputExtension): List<MeldToolId> =
         when (actualExtension.lowercase().trimStart('.')) {
-            "pdf" -> listOf(COMPRESS_PDF, PDF_EXTRACT, LOCK_STAMP).filter { it != this }
+            "pdf" -> listOf(COMPRESS_PDF, PDF_ORGANIZE, SIGN_PDF, PDF_EXTRACT, LOCK_STAMP).filter { it != this }.take(3)
             "pptx" -> listOf(PPTX_TO_PDF, PPTX_HANDOUT, PPTX_TO_MD).filter { it != this }
             "png", "jpg", "jpeg", "webp", "heic", "heif" -> listOf(IMG_TO_JPG, COMPRESS, IMG_TO_PDF).filter { it != this }
             "zip" -> listOf(UNZIP).filter { it != this }
@@ -1017,7 +1017,7 @@ data class HomeLayoutConfig(
                 in setOf("csv", "tsv", "txt", "xlsx") ->
                     Triple(MeldToolId.SHEET_TO_PDF, MeldToolId.SHEET_TO_MD, MeldToolId.TABLE_CONVERT)
                 "zip" ->
-                    Triple(MeldToolId.UNZIP, MeldToolId.PACK_ZIP, MeldToolId.PDF_MERGE)
+                    Triple(MeldToolId.UNZIP, MeldToolId.PACK_ZIP, MeldToolId.SCAN_QR)
                 else ->
                     Triple(MeldToolId.COMPRESS_PDF, MeldToolId.HANDOUT, MeldToolId.PDF_EXTRACT)
             }

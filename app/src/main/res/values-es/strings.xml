@@ -73,6 +73,8 @@
     <string name="sample_audio_badge">PCM WAV</string>
     <string name="sample_csv_label">Benchmark.csv</string>
     <string name="sample_csv_badge">5 filas</string>
+    <string name="sample_zip_label">Sample_Bundle.zip</string>
+    <string name="sample_zip_badge">3 archivos</string>
 
     <plurals name="file_page_count">
         <item quantity="one">%1$d página</item>

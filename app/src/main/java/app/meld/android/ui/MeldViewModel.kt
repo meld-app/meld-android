@@ -48,7 +48,8 @@ enum class SamplePreset(@StringRes val labelRes: Int, @StringRes val badgeRes: I
     PPTX_DECK(R.string.sample_pptx_label, R.string.sample_pptx_badge),
     STUDIO_IMAGE(R.string.sample_image_label, R.string.sample_image_badge),
     SYNTH_AUDIO(R.string.sample_audio_label, R.string.sample_audio_badge),
-    BENCHMARK_CSV(R.string.sample_csv_label, R.string.sample_csv_badge)
+    BENCHMARK_CSV(R.string.sample_csv_label, R.string.sample_csv_badge),
+    ZIP_ARCHIVE(R.string.sample_zip_label, R.string.sample_zip_badge)
 }
 
 enum class DockTab(@StringRes val labelRes: Int) {
@@ -705,6 +706,7 @@ class MeldViewModel : ViewModel() {
                         SamplePreset.STUDIO_IMAGE -> SampleFileFactory.createSampleImage(sampleDir)
                         SamplePreset.SYNTH_AUDIO -> SampleFileFactory.createSampleAudioWav(sampleDir)
                         SamplePreset.BENCHMARK_CSV -> SampleFileFactory.createSampleCsv(sampleDir)
+                        SamplePreset.ZIP_ARCHIVE -> SampleFileFactory.createSampleZip(sampleDir)
                     }
                     buildFileInfo(file)
                 }
