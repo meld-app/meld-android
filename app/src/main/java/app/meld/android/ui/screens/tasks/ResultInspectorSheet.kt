@@ -22,8 +22,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -75,7 +77,9 @@ internal fun ResultOutputInspectorSheet(
     result: ConversionResult,
     onDismiss: () -> Unit,
     onCopyText: () -> Unit,
-    onExtractZipEntry: (File, String) -> Unit = { _, _ -> }
+    onExtractZipEntry: (File, String) -> Unit = { _, _ -> },
+    onOpenExternal: (File) -> Unit = {},
+    onShare: (File) -> Unit = {}
 ) {
     val colors = meldColors
     val file = result.outputFile
@@ -84,7 +88,14 @@ internal fun ResultOutputInspectorSheet(
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
     val previewHeight = (screenHeightDp * 0.44f).dp.coerceIn(180.dp, 340.dp)
 
+    val unpackedDir = remember(file.absolutePath, result.outputSizeBytes) {
+        if (ext == "txt") {
+            file.parentFile?.let { File(it, "${file.nameWithoutExtension}_files") }?.takeIf { it.isDirectory }
+        } else null
+    }
+
     val titleRes = when {
+        unpackedDir != null -> R.string.inspector_title_extracted
         ext in setOf("md", "txt", "json", "html") -> R.string.inspector_title_text
         ext == "zip" -> R.string.inspector_title_zip
         ext == "pdf" -> R.string.inspector_title_pdf
@@ -125,6 +136,81 @@ internal fun ResultOutputInspectorSheet(
             }
 
             when {
+                unpackedDir != null -> {
+                    var extractedFiles by remember(unpackedDir.absolutePath) {
+                        mutableStateOf<List<Pair<String, File>>>(emptyList())
+                    }
+                    LaunchedEffect(unpackedDir.absolutePath) {
+                        extractedFiles = withContext(Dispatchers.IO) {
+                            unpackedDir.walkTopDown()
+                                .filter { it.isFile }
+                                .sortedBy { it.relativeTo(unpackedDir).path }
+                                .map { it.relativeTo(unpackedDir).path.replace(File.separatorChar, '/') to it }
+                                .toList()
+                        }
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.inspector_extracted_summary,
+                            extractedFiles.size,
+                            SelectedFileInfo.formatByteCount(extractedFiles.sumOf { it.second.length() })
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary
+                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(previewHeight),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(extractedFiles.size, key = { idx -> extractedFiles[idx].second.absolutePath }) { idx ->
+                            val (relPath, childFile) = extractedFiles[idx]
+                            TactileCard(
+                                backgroundColor = colors.surface,
+                                cornerRadius = 14.dp,
+                                elevationOffset = 1.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = relPath,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.textPrimary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = SelectedFileInfo.formatByteCount(childFile.length()),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                    TactileCircleIconButton(
+                                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = stringResource(R.string.action_open),
+                                        onClick = { onOpenExternal(childFile) },
+                                        size = 40.dp
+                                    )
+                                    TactileCircleIconButton(
+                                        icon = Icons.Default.IosShare,
+                                        contentDescription = stringResource(R.string.action_share),
+                                        onClick = { onShare(childFile) },
+                                        size = 40.dp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 ext in setOf("md", "txt", "json", "html") -> {
                     var loadedText by remember(file.absolutePath) { mutableStateOf("") }
                     var wasTruncated by remember(file.absolutePath) { mutableStateOf(false) }

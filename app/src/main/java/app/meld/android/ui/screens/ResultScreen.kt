@@ -450,7 +450,9 @@ fun MeldResultScreen(
             result = result,
             onDismiss = { showInspectorSheet = false },
             onCopyText = copyTextToClipboard,
-            onExtractZipEntry = onExtractZipEntry
+            onExtractZipEntry = onExtractZipEntry,
+            onOpenExternal = onOpenExternal,
+            onShare = onShare
         )
     }
 }

@@ -233,6 +233,8 @@
     <string name="rename_dialog_confirm">Renombrar</string>
     <string name="inspector_title_text">Inspector de texto (%1$s)</string>
     <string name="inspector_title_zip">Contenido del archivo (%1$s)</string>
+    <string name="inspector_title_extracted">Archivos extraídos (%1$s)</string>
+    <string name="inspector_extracted_summary">%1$d archivo(s) · %2$s extraídos localmente</string>
     <string name="inspector_title_pdf">Visor de páginas PDF (%1$s)</string>
     <string name="inspector_title_pptx">Visor de diapositivas (%1$s)</string>
     <string name="inspector_title_image">Inspector de imagen (%1$s)</string>

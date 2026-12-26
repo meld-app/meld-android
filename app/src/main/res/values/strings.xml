@@ -231,6 +231,8 @@
     <string name="rename_dialog_confirm">Rename</string>
     <string name="inspector_title_text">Text Inspector (%1$s)</string>
     <string name="inspector_title_zip">Archive Contents (%1$s)</string>
+    <string name="inspector_title_extracted">Extracted Files (%1$s)</string>
+    <string name="inspector_extracted_summary">%1$d file(s) · %2$s extracted locally</string>
     <string name="inspector_title_pdf">PDF Page Viewer (%1$s)</string>
     <string name="inspector_title_pptx">Slide Viewer (%1$s)</string>
     <string name="inspector_title_image">Image Inspector (%1$s)</string>
