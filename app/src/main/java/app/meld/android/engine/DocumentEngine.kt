@@ -1392,16 +1392,19 @@ object DocumentEngine {
     }
 
     /**
-     * Converts CSV/TSV table rows into a paginated print-ready vector table PDF.
+     * Converts CSV/TSV/XLSX table rows into a paginated print-ready vector table PDF,
+     * automatically switching to landscape A4 for wide tables (6+ columns).
      */
     fun convertSheetToPdf(inputFile: File, outputFile: File): String {
         require(inputFile.length() <= MAX_SHEET_BYTES) {
             "Spreadsheet exceeds 10 MB PDF table export limit."
         }
-        val delimiter = if (inputFile.extension.equals("tsv", ignoreCase = true)) '\t' else ','
-        val rows = MediaEngine.parseTabularRows(inputFile.bufferedReader().use { it.readText() }, delimiter)
+        val rows = MediaEngine.readTabularRows(inputFile)
         val rowCount = rows.size
         val colCount = rows.maxOfOrNull { it.size } ?: 0
+        val useLandscape = colCount >= 6
+        val pageW = if (useLandscape) A4_HEIGHT else A4_WIDTH
+        val pageH = if (useLandscape) A4_WIDTH else A4_HEIGHT
 
         val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(21, 24, 33)
@@ -1431,18 +1434,18 @@ object DocumentEngine {
         try {
             val headerRow = rows.firstOrNull() ?: emptyList()
             val dataRows = if (rows.size > 1) rows.drop(1) else emptyList()
-            val dataPerPage = 25
+            val dataPerPage = if (useLandscape) 16 else 25
             val totalPdfPages = if (dataRows.isEmpty()) 1 else ceil(dataRows.size / dataPerPage.toDouble()).toInt()
 
-            val effectiveCols = max(1, min(colCount, 12))
-            val tableWidth = A4_WIDTH - 72f
+            val effectiveCols = max(1, min(colCount, if (useLandscape) 14 else 12))
+            val tableWidth = pageW - 72f
             val colWidth = tableWidth / effectiveCols
             val maxChars = max(4, (colWidth / 5.5f).toInt())
             val rowHeight = 26f
             val topMargin = 64f
 
             for (p in 0 until totalPdfPages) {
-                val pageInfo = PdfDocument.PageInfo.Builder(A4_WIDTH, A4_HEIGHT, p + 1).create()
+                val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, p + 1).create()
                 val page = doc.startPage(pageInfo)
                 pagesWritten++
                 val canvas = page.canvas
@@ -1453,8 +1456,8 @@ object DocumentEngine {
 
                 // Always draw header row at top of every page
                 if (headerRow.isNotEmpty()) {
-                    canvas.drawRect(36f, topMargin, A4_WIDTH - 36f, topMargin + rowHeight, headerBg)
-                    canvas.drawRect(36f, topMargin, A4_WIDTH - 36f, topMargin + rowHeight, borderPaint)
+                    canvas.drawRect(36f, topMargin, pageW - 36f, topMargin + rowHeight, headerBg)
+                    canvas.drawRect(36f, topMargin, pageW - 36f, topMargin + rowHeight, borderPaint)
                     for (c in 0 until min(headerRow.size, effectiveCols)) {
                         val cellX = 40f + c * colWidth
                         val raw = headerRow[c]
@@ -1470,9 +1473,9 @@ object DocumentEngine {
                     val y = topMargin + slot * rowHeight
                     val row = dataRows[idx]
                     if (slot % 2 == 1) {
-                        canvas.drawRect(36f, y, A4_WIDTH - 36f, y + rowHeight, altRowBg)
+                        canvas.drawRect(36f, y, pageW - 36f, y + rowHeight, altRowBg)
                     }
-                    canvas.drawRect(36f, y, A4_WIDTH - 36f, y + rowHeight, borderPaint)
+                    canvas.drawRect(36f, y, pageW - 36f, y + rowHeight, borderPaint)
 
                     for (c in 0 until min(row.size, effectiveCols)) {
                         val cellX = 40f + c * colWidth
@@ -1490,7 +1493,8 @@ object DocumentEngine {
             runCatching { doc.close() }
         }
 
-        return "Rendered all $rowCount row(s) across $pagesWritten page(s) ($colCount cols) into A4 Table PDF"
+        val orient = if (useLandscape) "Landscape A4" else "Portrait A4"
+        return "Rendered all $rowCount row(s) across $pagesWritten page(s) ($colCount cols) into $orient Table PDF"
     }
 
     private fun renderSlideIntoRect(

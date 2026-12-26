@@ -458,13 +458,20 @@ object MediaEngine {
     /**
      * Converts CSV/TSV spreadsheet rows into a GitHub Markdown table (.md) with cell escaping.
      */
+    internal fun readTabularRows(inputFile: File): List<List<String>> {
+        if (inputFile.extension.equals("xlsx", ignoreCase = true)) {
+            return XlsxReader.parseRows(inputFile)
+        }
+        val delimiter = if (inputFile.extension.equals("tsv", ignoreCase = true)) '\t' else ','
+        val text = inputFile.bufferedReader().use { it.readText() }
+        return parseTabularRows(text, delimiter)
+    }
+
     fun convertCsvToMarkdownTable(inputFile: File, outputFile: File): String {
         require(inputFile.isFile && inputFile.length() <= MAX_TABULAR_BYTES) {
             "Spreadsheet missing or exceeds 10 MB limit."
         }
-        val delimiter = if (inputFile.extension.equals("tsv", ignoreCase = true)) '\t' else ','
-        val text = inputFile.bufferedReader().use { it.readText() }
-        val rows = parseTabularRows(text, delimiter)
+        val rows = readTabularRows(inputFile)
         if (rows.isEmpty()) {
             outputFile.writeText("| Empty |\n| --- |\n")
             return "Converted 0 rows"
@@ -485,22 +492,22 @@ object MediaEngine {
             sb.append("| ").append(padded.joinToString(" | ")).append(" |\n")
         }
 
+        val label = inputFile.extension.uppercase().ifBlank { "CSV" }
         outputFile.writeText(sb.toString())
-        return "Converted ${dataRows.size} CSV row(s) into Markdown table (.md)"
+        return "Converted ${dataRows.size} $label row(s) into Markdown table (.md)"
     }
 
     /**
-     * Converts CSV/TSV content into a formatted RFC 8259 JSON array of objects.
+     * Converts CSV/TSV/XLSX content into a formatted RFC 8259 JSON array of objects.
      */
     fun convertCsvToJson(inputFile: File, outputFile: File): String {
         require(inputFile.isFile && inputFile.length() <= MAX_TABULAR_BYTES) {
             "Spreadsheet missing or exceeds 10 MB limit."
         }
-        val delimiter = if (inputFile.extension.equals("tsv", ignoreCase = true)) '\t' else ','
-        val text = inputFile.bufferedReader().use { it.readText() }
-        val jsonResult = csvStringToJson(text, delimiter)
+        val jsonResult = tabularRowsToJson(readTabularRows(inputFile))
+        val label = inputFile.extension.uppercase().ifBlank { "CSV" }
         outputFile.writeText(jsonResult.first)
-        return "Converted ${jsonResult.second} CSV data row(s) into structured JSON"
+        return "Converted ${jsonResult.second} $label data row(s) into structured JSON"
     }
 
     data class ZipInputEntry(
@@ -858,8 +865,7 @@ object MediaEngine {
         return out
     }
 
-    internal fun csvStringToJson(csvText: String, delimiter: Char = ','): Pair<String, Int> {
-        val rows = parseTabularRows(csvText, delimiter)
+    internal fun tabularRowsToJson(rows: List<List<String>>): Pair<String, Int> {
         if (rows.isEmpty()) return "[]" to 0
 
         val headers = rows.first()
@@ -887,6 +893,9 @@ object MediaEngine {
         sb.append("]\n")
         return sb.toString() to dataRows.size
     }
+
+    internal fun csvStringToJson(csvText: String, delimiter: Char = ','): Pair<String, Int> =
+        tabularRowsToJson(parseTabularRows(csvText, delimiter))
 
     /**
      * Full RFC 4180 / TSV state-machine parser supporting multi-line quoted cells and "" escapes.

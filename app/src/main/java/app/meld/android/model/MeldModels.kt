@@ -382,7 +382,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_sheet_to_pdf_result,
         mode = MeldMode.CONVERT,
         category = MeldCategory.DATA_TABLES,
-        supportedExtensions = setOf("csv", "tsv", "txt"),
+        supportedExtensions = setOf("csv", "tsv", "txt", "xlsx"),
         outputExtension = "pdf"
     ),
     SHEET_TO_MD(
@@ -393,7 +393,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_sheet_to_md_result,
         mode = MeldMode.CONVERT,
         category = MeldCategory.DATA_TABLES,
-        supportedExtensions = setOf("csv", "tsv", "txt"),
+        supportedExtensions = setOf("csv", "tsv", "txt", "xlsx"),
         outputExtension = "md"
     ),
     TABLE_CONVERT(
@@ -404,7 +404,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_table_convert_result,
         mode = MeldMode.CONVERT,
         category = MeldCategory.DATA_TABLES,
-        supportedExtensions = setOf("csv", "tsv", "txt"),
+        supportedExtensions = setOf("csv", "tsv", "txt", "xlsx"),
         outputExtension = "json"
     ),
     PACK_ZIP(
@@ -415,7 +415,7 @@ enum class MeldToolId(
         resultHeadlineRes = R.string.tool_pack_zip_result,
         mode = MeldMode.TOOLS,
         category = MeldCategory.DATA_TABLES,
-        supportedExtensions = setOf("pdf", "pptx", "png", "jpg", "jpeg", "webp", "heic", "heif", "csv", "txt", "wav", "json", "md", "zip"),
+        supportedExtensions = setOf("pdf", "pptx", "xlsx", "png", "jpg", "jpeg", "webp", "heic", "heif", "csv", "txt", "wav", "json", "md", "zip"),
         outputExtension = "zip"
     ),
     UNZIP(
@@ -617,9 +617,9 @@ enum class MeldToolId(
         SIGN_PDF -> setOf("pdf", "sign", "signature", "initials", "approve")
         VISUALIZE -> setOf("audio", "wav", "waveform", "sound", "png")
         SPEED_2X -> setOf("audio", "wav", "speed", "2x", "sound")
-        SHEET_TO_PDF -> setOf("csv", "tsv", "table", "spreadsheet", "pdf")
-        SHEET_TO_MD -> setOf("csv", "tsv", "table", "spreadsheet", "md", "markdown")
-        TABLE_CONVERT -> setOf("csv", "tsv", "table", "spreadsheet", "json")
+        SHEET_TO_PDF -> setOf("csv", "tsv", "xlsx", "excel", "table", "spreadsheet", "pdf")
+        SHEET_TO_MD -> setOf("csv", "tsv", "xlsx", "excel", "table", "spreadsheet", "md", "markdown")
+        TABLE_CONVERT -> setOf("csv", "tsv", "xlsx", "excel", "table", "spreadsheet", "json")
         PACK_ZIP -> setOf("zip", "archive", "compress", "pack", "bundle")
         UNZIP -> setOf("zip", "unzip", "extract", "archive", "unpack", "decompress")
         PPTX_TO_PDF -> setOf("ppt", "pptx", "slides", "powerpoint", "pdf")
@@ -1014,7 +1014,7 @@ data class HomeLayoutConfig(
                     Triple(MeldToolId.COMPRESS, MeldToolId.REMOVE_BG, MeldToolId.IMG_TO_PDF)
                 in setOf("wav", "pcm", "mp3", "m4a", "aac", "mp4", "ogg") ->
                     Triple(MeldToolId.VISUALIZE, MeldToolId.SPEED_2X, MeldToolId.PACK_ZIP)
-                in setOf("csv", "tsv", "txt") ->
+                in setOf("csv", "tsv", "txt", "xlsx") ->
                     Triple(MeldToolId.SHEET_TO_PDF, MeldToolId.SHEET_TO_MD, MeldToolId.TABLE_CONVERT)
                 "zip" ->
                     Triple(MeldToolId.UNZIP, MeldToolId.PACK_ZIP, MeldToolId.PDF_MERGE)

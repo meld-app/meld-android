@@ -479,7 +479,7 @@ internal object MeldToolExecutor {
     }
 
     private fun ensureCsvInput(context: Context, file: File): File {
-        return if (file.extension.lowercase() in setOf("csv", "tsv", "txt") && file.isFile) {
+        return if (file.extension.lowercase() in setOf("csv", "tsv", "txt", "xlsx") && file.isFile) {
             file
         } else {
             SampleFileFactory.createSampleCsv(File(context.cacheDir, "samples").apply { mkdirs() })

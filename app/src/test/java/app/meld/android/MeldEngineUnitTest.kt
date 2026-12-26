@@ -1064,4 +1064,91 @@ class MeldEngineUnitTest {
         assertEquals(1000.toShort(), out.short)
         assertEquals((-2000).toShort(), out.short)
     }
+
+    @Test
+    fun xlsxReader_parsesSharedInlineBooleanNumericAndSparseColumns() {
+        val dir = Files.createTempDirectory("meld_xlsx_test").toFile()
+        try {
+            val xlsxFile = File(dir, "budget.xlsx")
+            val sharedStrings = """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2">
+                  <si><t>Item</t></si>
+                  <si><t>Amount</t></si>
+                </sst>
+            """.trimIndent()
+            val workbook = """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+                  <sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>
+                </workbook>
+            """.trimIndent()
+            val rels = """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+                </Relationships>
+            """.trimIndent()
+            val sheet = """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                  <sheetData>
+                    <row r="1">
+                      <c r="A1" t="s"><v>0</v></c>
+                      <c r="B1" t="s"><v>1</v></c>
+                      <c r="C1" t="inlineStr"><is><t>Paid</t></is></c>
+                      <c r="D1" t="inlineStr"><is><t>Note</t></is></c>
+                    </row>
+                    <row r="2">
+                      <c r="A2" t="inlineStr"><is><t>Hosting</t></is></c>
+                      <c r="B2"><v>42.5</v></c>
+                      <c r="C2" t="b"><v>1</v></c>
+                      <c r="D2" t="inlineStr"><is><t>SparseOK</t></is></c>
+                    </row>
+                    <row r="3">
+                      <c r="A3" t="inlineStr"><is><t>Domain</t></is></c>
+                      <c r="D3" t="inlineStr"><is><t>OnlyColD</t></is></c>
+                    </row>
+                  </sheetData>
+                </worksheet>
+            """.trimIndent()
+
+            java.util.zip.ZipOutputStream(xlsxFile.outputStream()).use { zos ->
+                listOf(
+                    "xl/sharedStrings.xml" to sharedStrings,
+                    "xl/workbook.xml" to workbook,
+                    "xl/_rels/workbook.xml.rels" to rels,
+                    "xl/worksheets/sheet1.xml" to sheet
+                ).forEach { (name, xml) ->
+                    zos.putNextEntry(java.util.zip.ZipEntry(name))
+                    zos.write(xml.toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+                }
+            }
+
+            val rows = app.meld.android.engine.XlsxReader.parseRows(xlsxFile)
+            assertEquals(3, rows.size)
+            assertEquals(listOf("Item", "Amount", "Paid", "Note"), rows[0])
+            assertEquals(listOf("Hosting", "42.5", "TRUE", "SparseOK"), rows[1])
+            assertEquals(listOf("Domain", "", "", "OnlyColD"), rows[2])
+            assertEquals(26, app.meld.android.engine.XlsxReader.columnLettersToIndex("AA12"))
+
+            val mdOut = File(dir, "budget.md")
+            val mdSummary = MediaEngine.convertCsvToMarkdownTable(xlsxFile, mdOut)
+            assertTrue(mdSummary.contains("XLSX"))
+            assertTrue(mdOut.readText().contains("| Hosting | 42.5 | TRUE | SparseOK |"))
+
+            val jsonOut = File(dir, "budget.json")
+            MediaEngine.convertCsvToJson(xlsxFile, jsonOut)
+            val jsonText = jsonOut.readText()
+            assertTrue(jsonText.contains("\"Amount\": 42.5"))
+            assertTrue(jsonText.contains("\"Note\": \"OnlyColD\""))
+
+            assertTrue(MeldToolId.SHEET_TO_PDF.acceptsExtension("xlsx"))
+            assertTrue(MeldToolId.SHEET_TO_MD.acceptsExtension("xlsx"))
+            assertTrue(MeldToolId.TABLE_CONVERT.acceptsExtension("xlsx"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
