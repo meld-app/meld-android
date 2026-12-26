@@ -81,6 +81,7 @@ import app.meld.android.ui.screens.tasks.RemoveBgTaskControls
 import app.meld.android.ui.screens.tasks.QrTaskControls
 import app.meld.android.ui.screens.tasks.PdfOrganizeTaskControls
 import app.meld.android.ui.screens.tasks.RedactTaskControls
+import app.meld.android.ui.screens.tasks.SanitizeMetadataTaskControls
 import app.meld.android.ui.screens.tasks.SignPdfTaskControls
 import app.meld.android.ui.screens.tasks.UnzipTaskControls
 import app.meld.android.ui.screens.tasks.BatchQueueHeaderCard
@@ -358,6 +359,15 @@ fun MeldTaskScreen(
                                     file = file,
                                     selectedEntry = options.selectedZipEntry,
                                     onSelectEntry = onUpdateSelectedZipEntry
+                                )
+                            }
+
+                            MeldToolId.STRIP_EXIF,
+                            MeldToolId.STRIP_PDF_META,
+                            MeldToolId.PPTX_SANITIZE -> {
+                                SanitizeMetadataTaskControls(
+                                    tool = tool,
+                                    file = file
                                 )
                             }
 

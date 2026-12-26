@@ -1151,4 +1151,38 @@ class MeldEngineUnitTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun inspectMetadata_detectsPdfInfoAndPptxAuthorNotesTags() {
+        val dir = Files.createTempDirectory("meld_meta_test").toFile()
+        try {
+            val pdfFile = File(dir, "sample.pdf")
+            pdfFile.writeText(
+                "%PDF-1.4\n1 0 obj\n<< /Author (Alice Smith) /Producer (SecretTool 2.0) /Type /Metadata >>\nendobj\n"
+            )
+            val pdfTags = DocumentEngine.inspectPdfMetadata(pdfFile).toMap()
+            assertEquals("Alice Smith", pdfTags["Author"])
+            assertEquals("SecretTool 2.0", pdfTags["Producer"])
+            assertTrue(pdfTags.containsKey("XMP"))
+
+            val pptxFile = File(dir, "deck.pptx")
+            java.util.zip.ZipOutputStream(pptxFile.outputStream()).use { zos ->
+                zos.putNextEntry(java.util.zip.ZipEntry("docProps/core.xml"))
+                zos.write("<cp:coreProperties><dc:creator>Bob Jones</dc:creator></cp:coreProperties>".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("docProps/app.xml"))
+                zos.write("<Properties><Company>Acme Corp</Company></Properties>".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("ppt/notesSlides/notesSlide1.xml"))
+                zos.write("<p:notes/>".toByteArray())
+                zos.closeEntry()
+            }
+            val pptxTags = app.meld.android.engine.PptxEngine.inspectPptxMetadata(pptxFile).toMap()
+            assertEquals("Bob Jones", pptxTags["Author"])
+            assertEquals("Acme Corp", pptxTags["Company"])
+            assertTrue(pptxTags["Speaker notes"]?.contains("1") == true)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

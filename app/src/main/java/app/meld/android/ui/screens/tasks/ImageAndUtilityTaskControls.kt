@@ -598,6 +598,84 @@ internal fun UnzipTaskControls(
 }
 
 @Composable
+internal fun SanitizeMetadataTaskControls(
+    tool: MeldToolId,
+    file: SelectedFileInfo?
+) {
+    val colors = meldColors
+    var detectedTags by remember(tool, file?.file?.absolutePath, file?.sizeBytes) {
+        mutableStateOf<List<Pair<String, String>>>(emptyList())
+    }
+    LaunchedEffect(tool, file?.file?.absolutePath, file?.sizeBytes) {
+        val target = file?.file
+        detectedTags = if (target != null && target.isFile && tool.acceptsExtension(file.extension)) {
+            withContext(Dispatchers.IO) {
+                when (tool) {
+                    MeldToolId.STRIP_EXIF -> app.meld.android.engine.ImageEngine.inspectImageMetadata(target)
+                    MeldToolId.STRIP_PDF_META -> app.meld.android.engine.DocumentEngine.inspectPdfMetadata(target)
+                    MeldToolId.PPTX_SANITIZE -> app.meld.android.engine.PptxEngine.inspectPptxMetadata(target)
+                    else -> emptyList()
+                }
+            }
+        } else {
+            emptyList()
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SpecializedToolShowcaseCard(tool = tool, file = file)
+
+        TactileCard(
+            backgroundColor = colors.surface,
+            cornerRadius = MeldDimens.CardCorner,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.metadata_preview_header),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary
+                )
+                if (detectedTags.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.metadata_preview_clean),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary
+                    )
+                } else {
+                    detectedTags.forEach { (key, value) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Text(
+                                text = key,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textSecondary,
+                                modifier = Modifier.padding(end = 12.dp)
+                            )
+                            Text(
+                                text = value,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun GenericConversionTaskCard(
     tool: MeldToolId,
     file: SelectedFileInfo?

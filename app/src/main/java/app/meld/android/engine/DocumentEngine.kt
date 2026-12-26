@@ -1562,4 +1562,42 @@ object DocumentEngine {
             }
         }
     }
+
+    /**
+     * Reads common PDF /Info dictionary tags and checks for XMP metadata streams
+     * without rewriting or decoding the full file.
+     */
+    fun inspectPdfMetadata(inputFile: File): List<Pair<String, String>> {
+        if (!inputFile.isFile) return emptyList()
+        return runCatching {
+            val len = inputFile.length()
+            val chunk = 256 * 1024
+            val raw = if (len <= chunk * 2L) {
+                inputFile.readBytes()
+            } else {
+                val head = ByteArray(chunk)
+                val tail = ByteArray(chunk)
+                java.io.RandomAccessFile(inputFile, "r").use { raf ->
+                    raf.readFully(head)
+                    raf.seek(len - chunk)
+                    raf.readFully(tail)
+                }
+                head + tail
+            }
+            val text = String(raw, StandardCharsets.ISO_8859_1)
+            val tags = mutableListOf<Pair<String, String>>()
+            val fields = listOf("Title", "Author", "Subject", "Creator", "Producer")
+            for (field in fields) {
+                val match = Regex("/$field\\s*\\(([^()]{1,120})\\)").find(text)
+                val value = match?.groupValues?.getOrNull(1)?.trim()
+                if (!value.isNullOrBlank()) {
+                    tags.add(field to value)
+                }
+            }
+            if (text.contains("/Type /Metadata") || text.contains("/Type/Metadata") || text.contains("<x:xmpmeta")) {
+                tags.add("XMP" to "Embedded metadata stream")
+            }
+            tags
+        }.getOrDefault(emptyList())
+    }
 }

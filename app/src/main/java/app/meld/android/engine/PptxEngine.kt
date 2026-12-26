@@ -1211,4 +1211,39 @@ object PptxEngine {
         }
         return lines
     }
+
+    /**
+     * Reads author/company metadata and speaker note count from a `.pptx` package.
+     */
+    fun inspectPptxMetadata(inputFile: File): List<Pair<String, String>> {
+        if (!inputFile.isFile) return emptyList()
+        return runCatching {
+            val tags = mutableListOf<Pair<String, String>>()
+            java.util.zip.ZipFile(inputFile).use { zip ->
+                val core = zip.getEntry("docProps/core.xml")?.let {
+                    zip.getInputStream(it).bufferedReader().use { r -> r.readText() }
+                }.orEmpty()
+                Regex("<dc:creator>([^<]{1,120})</dc:creator>").find(core)?.groupValues?.getOrNull(1)?.trim()
+                    ?.takeIf { it.isNotEmpty() }?.let { tags.add("Author" to it) }
+                Regex("<cp:lastModifiedBy>([^<]{1,120})</cp:lastModifiedBy>").find(core)?.groupValues?.getOrNull(1)?.trim()
+                    ?.takeIf { it.isNotEmpty() }?.let { tags.add("Last modified by" to it) }
+
+                val app = zip.getEntry("docProps/app.xml")?.let {
+                    zip.getInputStream(it).bufferedReader().use { r -> r.readText() }
+                }.orEmpty()
+                Regex("<Company>([^<]{1,120})</Company>").find(app)?.groupValues?.getOrNull(1)?.trim()
+                    ?.takeIf { it.isNotEmpty() }?.let { tags.add("Company" to it) }
+                Regex("<Manager>([^<]{1,120})</Manager>").find(app)?.groupValues?.getOrNull(1)?.trim()
+                    ?.takeIf { it.isNotEmpty() }?.let { tags.add("Manager" to it) }
+
+                val notesCount = zip.entries().asSequence().count {
+                    it.name.startsWith("ppt/notesSlides/notesSlide") && it.name.endsWith(".xml")
+                }
+                if (notesCount > 0) {
+                    tags.add("Speaker notes" to "$notesCount note slide(s)")
+                }
+            }
+            tags
+        }.getOrDefault(emptyList())
+    }
 }

@@ -653,4 +653,6 @@
     <string name="redact_drag_hint">Arrastra sobre la página para dibujar áreas de censura o usa los preajustes.</string>
     <string name="redact_undo_box">Deshacer</string>
     <string name="redact_clear_boxes">Limpiar todo</string>
+    <string name="metadata_preview_header">METADATOS DETECTADOS</string>
+    <string name="metadata_preview_clean">No se detectaron etiquetas evidentes de autor, GPS o cámara.</string>
 </resources>

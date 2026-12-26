@@ -1320,4 +1320,37 @@ object ImageEngine {
             fos.write(ifd.array())
         }
     }
+
+    /**
+     * Reads common privacy-sensitive EXIF tags without modifying the image.
+     */
+    fun inspectImageMetadata(inputFile: File): List<Pair<String, String>> {
+        if (!inputFile.isFile) return emptyList()
+        return runCatching {
+            val exif = ExifInterface(inputFile.absolutePath)
+            val tags = mutableListOf<Pair<String, String>>()
+            val make = exif.getAttribute(ExifInterface.TAG_MAKE)?.trim().orEmpty()
+            val model = exif.getAttribute(ExifInterface.TAG_MODEL)?.trim().orEmpty()
+            val camera = listOf(make, model).filter { it.isNotEmpty() }.joinToString(" ")
+            if (camera.isNotEmpty()) tags.add("Camera" to camera)
+
+            val dateTime = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)?.trim()
+                ?.ifBlank { null }
+                ?: exif.getAttribute(ExifInterface.TAG_DATETIME)?.trim()?.ifBlank { null }
+            if (!dateTime.isNullOrBlank()) tags.add("Captured" to dateTime)
+
+            val hasGps = !exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE).isNullOrBlank() ||
+                !exif.getAttribute(ExifInterface.TAG_GPS_LONGITUDE).isNullOrBlank()
+            if (hasGps) tags.add("Location" to "GPS coordinates embedded")
+
+            val software = exif.getAttribute(ExifInterface.TAG_SOFTWARE)?.trim().orEmpty()
+            if (software.isNotEmpty()) tags.add("Software" to software)
+
+            val orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            if (orientation != ExifInterface.ORIENTATION_UNDEFINED && orientation != ExifInterface.ORIENTATION_NORMAL) {
+                tags.add("Orientation" to "Rotated (code $orientation)")
+            }
+            tags
+        }.getOrDefault(emptyList())
+    }
 }

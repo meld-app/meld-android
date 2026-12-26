@@ -650,4 +650,6 @@
     <string name="redact_drag_hint">Drag on the page to draw custom redaction boxes, or tap presets below.</string>
     <string name="redact_undo_box">Undo box</string>
     <string name="redact_clear_boxes">Clear all</string>
+    <string name="metadata_preview_header">DETECTED METADATA TO REMOVE</string>
+    <string name="metadata_preview_clean">No obvious author, GPS, or camera tags detected — safe to verify and clean.</string>
 </resources>
