@@ -143,7 +143,6 @@
     <string name="file_info_inline">%1$s · %2$s</string>
     <string name="built_in_sample_ready">Built-in studio sample ready</string>
     <string name="incompatible_file_notice">This tool doesn\'t accept .%1$s files. Choose a compatible file or load a studio sample.</string>
-    <string name="change_short">Change</string>
     <string name="action_choose_file">Choose file</string>
     <string name="action_use_sample_file">Use sample</string>
     <string name="tool_requires_sample_tag">Uses sample</string>

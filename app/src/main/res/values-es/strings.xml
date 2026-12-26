@@ -145,7 +145,6 @@
     <string name="file_info_inline">%1$s · %2$s</string>
     <string name="built_in_sample_ready">Muestra integrada lista</string>
     <string name="incompatible_file_notice">Esta herramienta no acepta archivos .%1$s. Elige un archivo compatible o usa una muestra.</string>
-    <string name="change_short">Cambiar</string>
     <string name="action_choose_file">Elegir archivo</string>
     <string name="action_use_sample_file">Usar muestra</string>
     <string name="tool_requires_sample_tag">Usa muestra</string>
