@@ -634,17 +634,29 @@ object DocumentEngine {
                             }
 
                             if (nonEmptyStrokes.isNotEmpty()) {
+                                val padAspect = 2.4f
+                                val fitW: Float
+                                val fitH: Float
+                                if (boxW / max(1f, drawAreaH) > padAspect) {
+                                    fitH = drawAreaH
+                                    fitW = fitH * padAspect
+                                } else {
+                                    fitW = boxW
+                                    fitH = fitW / padAspect
+                                }
+                                val strokeL = boxLeft + (boxW - fitW) * 0.5f
+                                val strokeT = boxTop + (drawAreaH - fitH) * 0.5f
                                 for (stroke in nonEmptyStrokes) {
                                     val pts = stroke.points
                                     if (pts.size == 1) {
-                                        val px = boxLeft + pts[0].x.coerceIn(0f, 1f) * boxW
-                                        val py = boxTop + pts[0].y.coerceIn(0f, 1f) * drawAreaH
+                                        val px = strokeL + pts[0].x.coerceIn(0f, 1f) * fitW
+                                        val py = strokeT + pts[0].y.coerceIn(0f, 1f) * fitH
                                         c.drawCircle(px, py, 1.5f, dotPaint)
                                     } else {
                                         val path = Path()
                                         pts.forEachIndexed { idx, pt ->
-                                            val px = boxLeft + pt.x.coerceIn(0f, 1f) * boxW
-                                            val py = boxTop + pt.y.coerceIn(0f, 1f) * drawAreaH
+                                            val px = strokeL + pt.x.coerceIn(0f, 1f) * fitW
+                                            val py = strokeT + pt.y.coerceIn(0f, 1f) * fitH
                                             if (idx == 0) path.moveTo(px, py) else path.lineTo(px, py)
                                         }
                                         c.drawPath(path, inkPaint)
