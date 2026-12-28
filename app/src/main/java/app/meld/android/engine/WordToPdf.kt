@@ -20,7 +20,6 @@ import android.text.style.UnderlineSpan
 import org.w3c.dom.Element
 import java.io.File
 import java.util.zip.ZipFile
-import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -72,11 +71,8 @@ private data class TextStyle(
 
 fun wordToPdf(input: File, output: File) {
     ZipFile(input).use { zip ->
-        fun xml(path: String): Element? = zip.getEntry(path)?.let { entry ->
-            zip.getInputStream(entry).use {
-                DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(it).documentElement
-            }
-        }
+        val reader = DocxReader(zip)
+        fun xml(path: String): Element? = reader.xml(path)
 
         val root = requireNotNull(xml("word/document.xml")) { "Not a .docx file" }
         val body = requireNotNull(root.child("w:body")) { "Not a .docx file" }
@@ -131,14 +127,13 @@ fun wordToPdf(input: File, output: File) {
             }
 
             fun drawImage(id: String?, x: Float, width: Float) {
-                val entry = images[id]?.let { zip.getEntry(it) } ?: return
+                val data = images[id]?.let { reader.bytes(it) } ?: return
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                zip.getInputStream(entry).use { BitmapFactory.decodeStream(it, null, bounds) }
+                BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
                 var sample = 1
                 while (max(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
                 val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                val bitmap = zip.getInputStream(entry).use { BitmapFactory.decodeStream(it, null, options) }
-                    ?: return
+                val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size, options) ?: return
                 val scale = minOf(1f, width / bitmap.width, (bottom - top) / bitmap.height)
                 val w = bitmap.width * scale
                 val h = bitmap.height * scale
