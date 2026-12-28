@@ -1023,4 +1023,166 @@ class MeldEngineUnitTest {
             assertTrue(slot.topNorm + slot.heightNorm <= 1f)
         }
     }
+
+    @Test
+    fun inferExtensionFromMime_handlesModernOfficeHeicCsvAndZipTypes() {
+        assertEquals("heic", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("image/heic"))
+        assertEquals("heif", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("image/HEIF; charset=utf-8"))
+        assertEquals(
+            "pptx",
+            app.meld.android.ui.MeldViewModel.inferExtensionFromMime(
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            )
+        )
+        assertEquals(
+            "xlsx",
+            app.meld.android.ui.MeldViewModel.inferExtensionFromMime(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+        )
+        assertEquals("csv", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("text/csv"))
+        assertEquals("csv", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("text/comma-separated-values"))
+        assertEquals("tsv", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("text/tab-separated-values"))
+        assertEquals("zip", app.meld.android.ui.MeldViewModel.inferExtensionFromMime("application/x-zip-compressed"))
+    }
+
+    @Test
+    fun downmixPcm16ToStereo_averagesSixChannelsIntoTwoChannelFrames() {
+        val frameCount = 2
+        val inChannels = 6
+        val pcm = ByteBuffer.allocate(frameCount * inChannels * 2).order(ByteOrder.LITTLE_ENDIAN)
+        // Frame 0: left half [3000, 6000, 9000] -> avg 6000; right half [-3000, 0, 3000] -> avg 0
+        listOf(3000, 6000, 9000, -3000, 0, 3000).forEach { pcm.putShort(it.toShort()) }
+        // Frame 1: left half [1000, 1000, 1000] -> 1000; right half [-2000, -2000, -2000] -> -2000
+        listOf(1000, 1000, 1000, -2000, -2000, -2000).forEach { pcm.putShort(it.toShort()) }
+
+        val stereo = MediaEngine.downmixPcm16ToStereo(pcm.array(), pcm.array().size, inChannels)
+        assertEquals(frameCount * 4, stereo.size)
+        val out = ByteBuffer.wrap(stereo).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(6000.toShort(), out.short)
+        assertEquals(0.toShort(), out.short)
+        assertEquals(1000.toShort(), out.short)
+        assertEquals((-2000).toShort(), out.short)
+    }
+
+    @Test
+    fun xlsxReader_parsesSharedInlineBooleanNumericAndSparseColumns() {
+        val dir = Files.createTempDirectory("meld_xlsx_test").toFile()
+        try {
+            val xlsxFile = File(dir, "budget.xlsx")
+            val sharedStrings = """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2">
+                  <si><t>Item</t></si>
+                  <si><t>Amount</t></si>
+                </sst>
+            """.trimIndent()
+            val workbook = """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+                  <sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>
+                </workbook>
+            """.trimIndent()
+            val rels = """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+                </Relationships>
+            """.trimIndent()
+            val sheet = """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                  <sheetData>
+                    <row r="1">
+                      <c r="A1" t="s"><v>0</v></c>
+                      <c r="B1" t="s"><v>1</v></c>
+                      <c r="C1" t="inlineStr"><is><t>Paid</t></is></c>
+                      <c r="D1" t="inlineStr"><is><t>Note</t></is></c>
+                    </row>
+                    <row r="2">
+                      <c r="A2" t="inlineStr"><is><t>Hosting</t></is></c>
+                      <c r="B2"><v>42.5</v></c>
+                      <c r="C2" t="b"><v>1</v></c>
+                      <c r="D2" t="inlineStr"><is><t>SparseOK</t></is></c>
+                    </row>
+                    <row r="3">
+                      <c r="A3" t="inlineStr"><is><t>Domain</t></is></c>
+                      <c r="D3" t="inlineStr"><is><t>OnlyColD</t></is></c>
+                    </row>
+                  </sheetData>
+                </worksheet>
+            """.trimIndent()
+
+            java.util.zip.ZipOutputStream(xlsxFile.outputStream()).use { zos ->
+                listOf(
+                    "xl/sharedStrings.xml" to sharedStrings,
+                    "xl/workbook.xml" to workbook,
+                    "xl/_rels/workbook.xml.rels" to rels,
+                    "xl/worksheets/sheet1.xml" to sheet
+                ).forEach { (name, xml) ->
+                    zos.putNextEntry(java.util.zip.ZipEntry(name))
+                    zos.write(xml.toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+                }
+            }
+
+            val rows = app.meld.android.engine.XlsxReader.parseRows(xlsxFile)
+            assertEquals(3, rows.size)
+            assertEquals(listOf("Item", "Amount", "Paid", "Note"), rows[0])
+            assertEquals(listOf("Hosting", "42.5", "TRUE", "SparseOK"), rows[1])
+            assertEquals(listOf("Domain", "", "", "OnlyColD"), rows[2])
+            assertEquals(26, app.meld.android.engine.XlsxReader.columnLettersToIndex("AA12"))
+
+            val mdOut = File(dir, "budget.md")
+            val mdSummary = MediaEngine.convertCsvToMarkdownTable(xlsxFile, mdOut)
+            assertTrue(mdSummary.contains("XLSX"))
+            assertTrue(mdOut.readText().contains("| Hosting | 42.5 | TRUE | SparseOK |"))
+
+            val jsonOut = File(dir, "budget.json")
+            MediaEngine.convertCsvToJson(xlsxFile, jsonOut)
+            val jsonText = jsonOut.readText()
+            assertTrue(jsonText.contains("\"Amount\": 42.5"))
+            assertTrue(jsonText.contains("\"Note\": \"OnlyColD\""))
+
+            assertTrue(MeldToolId.SHEET_TO_PDF.acceptsExtension("xlsx"))
+            assertTrue(MeldToolId.SHEET_TO_MD.acceptsExtension("xlsx"))
+            assertTrue(MeldToolId.TABLE_CONVERT.acceptsExtension("xlsx"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun inspectMetadata_detectsPdfInfoAndPptxAuthorNotesTags() {
+        val dir = Files.createTempDirectory("meld_meta_test").toFile()
+        try {
+            val pdfFile = File(dir, "sample.pdf")
+            pdfFile.writeText(
+                "%PDF-1.4\n1 0 obj\n<< /Author (Alice Smith) /Producer (SecretTool 2.0) /Type /Metadata >>\nendobj\n"
+            )
+            val pdfTags = DocumentEngine.inspectPdfMetadata(pdfFile).toMap()
+            assertEquals("Alice Smith", pdfTags["Author"])
+            assertEquals("SecretTool 2.0", pdfTags["Producer"])
+            assertTrue(pdfTags.containsKey("XMP"))
+
+            val pptxFile = File(dir, "deck.pptx")
+            java.util.zip.ZipOutputStream(pptxFile.outputStream()).use { zos ->
+                zos.putNextEntry(java.util.zip.ZipEntry("docProps/core.xml"))
+                zos.write("<cp:coreProperties><dc:creator>Bob Jones</dc:creator></cp:coreProperties>".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("docProps/app.xml"))
+                zos.write("<Properties><Company>Acme Corp</Company></Properties>".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("ppt/notesSlides/notesSlide1.xml"))
+                zos.write("<p:notes/>".toByteArray())
+                zos.closeEntry()
+            }
+            val pptxTags = app.meld.android.engine.PptxEngine.inspectPptxMetadata(pptxFile).toMap()
+            assertEquals("Bob Jones", pptxTags["Author"])
+            assertEquals("Acme Corp", pptxTags["Company"])
+            assertTrue(pptxTags["Speaker notes"]?.contains("1") == true)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

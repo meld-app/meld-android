@@ -73,6 +73,8 @@
     <string name="sample_audio_badge">PCM WAV</string>
     <string name="sample_csv_label">Benchmark.csv</string>
     <string name="sample_csv_badge">5 filas</string>
+    <string name="sample_zip_label">Sample_Bundle.zip</string>
+    <string name="sample_zip_badge">3 archivos</string>
 
     <plurals name="file_page_count">
         <item quantity="one">%1$d página</item>
@@ -143,7 +145,6 @@
     <string name="file_info_inline">%1$s · %2$s</string>
     <string name="built_in_sample_ready">Muestra integrada lista</string>
     <string name="incompatible_file_notice">Esta herramienta no acepta archivos .%1$s. Elige un archivo compatible o usa una muestra.</string>
-    <string name="change_short">Cambiar</string>
     <string name="action_choose_file">Elegir archivo</string>
     <string name="action_use_sample_file">Usar muestra</string>
     <string name="tool_requires_sample_tag">Usa muestra</string>
@@ -157,6 +158,7 @@
     <string name="aim_for_label">OBJETIVO</string>
     <string name="unit_kb">KB</string>
     <string name="kb_value_format">%1$d KB</string>
+    <string name="mb_value_format">%1$d MB</string>
     <string name="custom_preset_label">Personalizado</string>
     <string name="custom_kb_input_label">Límite personalizado (10–%1$d KB)</string>
     <string name="before_now_label">Ahora</string>
@@ -233,6 +235,10 @@
     <string name="rename_dialog_confirm">Renombrar</string>
     <string name="inspector_title_text">Inspector de texto (%1$s)</string>
     <string name="inspector_title_zip">Contenido del archivo (%1$s)</string>
+    <string name="inspector_title_extracted">Archivos extraídos (%1$s)</string>
+    <string name="inspector_extracted_summary">%1$d archivo(s) · %2$s extraídos localmente</string>
+    <string name="inspector_reset_zoom">Restablecer zoom</string>
+    <string name="inspector_zoom_hint">Pellizca o toca dos veces para ampliar.</string>
     <string name="inspector_title_pdf">Visor de páginas PDF (%1$s)</string>
     <string name="inspector_title_pptx">Visor de diapositivas (%1$s)</string>
     <string name="inspector_title_image">Inspector de imagen (%1$s)</string>
@@ -625,6 +631,8 @@
     <string name="organize_rotate_angle">%1$d°</string>
     <string name="organize_reset">Restablecer</string>
     <string name="cd_rotate_page">Rotar página 90 grados</string>
+    <string name="cd_rotate_page_left">Rotar página 90 grados a la izquierda</string>
+    <string name="cd_duplicate_page">Duplicar página</string>
     <string name="cd_delete_page">Quitar página</string>
     <string name="organize_cta_pages">Guardar PDF (%1$d pág.)</string>
 
@@ -644,6 +652,13 @@
     <string name="redact_scope_all_pages">Todas (%1$d)</string>
     <string name="redact_scope_single_page">Solo pág. %1$d</string>
     <string name="redact_page_stepper_label">Página a censurar (1–%1$d)</string>
+    <string name="redact_preview_page_stepper_label">Vista previa (1–%1$d) — aplica a todas</string>
+    <string name="redact_drag_hint">Arrastra sobre la página para dibujar áreas de censura o usa los preajustes.</string>
+    <string name="redact_undo_box">Deshacer</string>
+    <string name="redact_clear_boxes">Limpiar todo</string>
+    <string name="metadata_preview_header">METADATOS DETECTADOS</string>
+    <string name="metadata_preview_clean">No se detectaron etiquetas evidentes de autor, GPS o cámara.</string>
+
     <string name="tool_word_to_pdf_title">Word a PDF</string>
     <string name="tool_word_to_pdf_badge">Solo texto</string>
     <string name="tool_word_to_pdf_subtitle">Convierte el texto de .docx a PDF</string>

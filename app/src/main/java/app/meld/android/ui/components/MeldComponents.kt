@@ -447,6 +447,7 @@ fun TactilePillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     height: Dp = 56.dp,
+    fillWidth: Boolean = true,
     customContent: (@Composable () -> Unit)? = null
 ) {
     val colors = meldColors
@@ -479,7 +480,7 @@ fun TactilePillButton(
 
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
+                .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
                 .defaultMinSize(minHeight = height)
                 .graphicsLayer {
                     if (!reduceMotion) {
@@ -506,7 +507,7 @@ fun TactilePillButton(
             if (customContent != null) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
                         .padding(horizontal = 16.dp, vertical = 9.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -515,8 +516,8 @@ fun TactilePillButton(
             } else {
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+                        .padding(horizontal = if (fillWidth) 16.dp else 14.dp, vertical = if (fillWidth) 12.dp else 8.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {

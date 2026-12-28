@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -136,7 +137,8 @@ fun MeldAllToolsScreen(
                     Text(
                         text = stringResource(R.string.all_tools_heading),
                         style = MaterialTheme.typography.displayMedium,
-                        color = colors.textPrimary
+                        color = colors.textPrimary,
+                        modifier = Modifier.semantics { heading() }
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

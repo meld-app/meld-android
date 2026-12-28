@@ -303,6 +303,7 @@ class MainActivity : ComponentActivity() {
         "html" -> "text/html"
         "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         "wav" -> "audio/wav"
         "zip" -> "application/zip"
         "heic" -> "image/heic"

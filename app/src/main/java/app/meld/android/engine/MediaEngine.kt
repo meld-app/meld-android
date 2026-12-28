@@ -123,6 +123,33 @@ object MediaEngine {
      * Decodes compressed Android media containers (.mp3, .m4a, .aac, .ogg, .mp4)
      * into a temporary 16-bit PCM WAV file capped cleanly at MAX_DECODED_PCM_BYTES.
      */
+    internal fun downmixPcm16ToStereo(pcm: ByteArray, length: Int, sourceChannels: Int): ByteArray {
+        if (sourceChannels <= 2 || length <= 0) {
+            return if (length == pcm.size) pcm else pcm.copyOf(length)
+        }
+        val frameSize = sourceChannels * 2
+        val frameCount = length / frameSize
+        if (frameCount <= 0) return ByteArray(0)
+        val out = ByteArray(frameCount * 4)
+        val inBuf = ByteBuffer.wrap(pcm, 0, frameCount * frameSize).order(ByteOrder.LITTLE_ENDIAN)
+        val outBuf = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+        val halfLeft = (sourceChannels + 1) / 2
+        val halfRight = sourceChannels - halfLeft
+        for (f in 0 until frameCount) {
+            var sumL = 0
+            var sumR = 0
+            for (ch in 0 until sourceChannels) {
+                val sample = inBuf.short.toInt()
+                if (ch < halfLeft) sumL += sample else sumR += sample
+            }
+            val outL = (sumL / max(1, halfLeft)).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            val outR = (sumR / max(1, halfRight)).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            outBuf.putShort(outL)
+            outBuf.putShort(outR)
+        }
+        return out
+    }
+
     private fun decodeCompressedToTempWavIfNeeded(inputFile: File): File? {
         val ext = inputFile.extension.lowercase()
         if (ext in setOf("wav", "pcm") || isRiffFile(inputFile)) return null
@@ -130,7 +157,7 @@ object MediaEngine {
         val tempPcm = File.createTempFile("meld_pcm_", ".raw", inputFile.parentFile ?: File("."))
         var extractor: MediaExtractor? = null
         var codec: MediaCodec? = null
-        var channels = 1
+        var rawChannels = 1
         var sampleRate = 44100
         var totalPcmBytes = 0L
 
@@ -153,7 +180,7 @@ object MediaEngine {
             val mime = selectedFmt.getString(MediaFormat.KEY_MIME) ?: throw IllegalArgumentException("Missing audio MIME")
             ex.selectTrack(audioTrack)
             if (selectedFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
-                channels = selectedFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
+                rawChannels = selectedFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
             }
             if (selectedFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
                 sampleRate = selectedFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceIn(8000, 192000)
@@ -167,11 +194,14 @@ object MediaEngine {
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var outputDone = false
+            var idleIterations = 0
             BufferedOutputStream(FileOutputStream(tempPcm)).use { pcmOut ->
                 while (!outputDone && totalPcmBytes < MAX_DECODED_PCM_BYTES) {
+                    var madeProgress = false
                     if (!inputDone) {
                         val inIdx = mc.dequeueInputBuffer(5000L)
                         if (inIdx >= 0) {
+                            madeProgress = true
                             val buf = mc.getInputBuffer(inIdx)
                             val sampleSize = if (buf != null) ex.readSampleData(buf, 0) else -1
                             if (sampleSize < 0) {
@@ -186,14 +216,20 @@ object MediaEngine {
 
                     val outIdx = mc.dequeueOutputBuffer(info, 5000L)
                     if (outIdx >= 0) {
+                        madeProgress = true
                         val outBuf = mc.getOutputBuffer(outIdx)
                         if (outBuf != null && info.size > 0) {
                             val slice = ByteArray(info.size)
                             outBuf.position(info.offset)
                             outBuf.get(slice)
-                            val writable = min(slice.size.toLong(), MAX_DECODED_PCM_BYTES - totalPcmBytes).toInt()
+                            val normalized = if (rawChannels > 2) {
+                                downmixPcm16ToStereo(slice, slice.size, rawChannels)
+                            } else {
+                                slice
+                            }
+                            val writable = min(normalized.size.toLong(), MAX_DECODED_PCM_BYTES - totalPcmBytes).toInt()
                             if (writable > 0) {
-                                pcmOut.write(slice, 0, writable)
+                                pcmOut.write(normalized, 0, writable)
                                 totalPcmBytes += writable
                             }
                         }
@@ -202,20 +238,27 @@ object MediaEngine {
                             outputDone = true
                         }
                     } else if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        madeProgress = true
                         val outFmt = mc.outputFormat
                         if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
-                            channels = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
+                            rawChannels = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
                         }
                         if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
                             sampleRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceIn(8000, 192000)
                         }
                     }
+
+                    if (madeProgress) {
+                        idleIterations = 0
+                    } else if (++idleIterations >= 400) {
+                        throw IllegalStateException("Audio decoder timed out while reading ${inputFile.name}")
+                    }
                 }
             }
 
+            val wavChannels = rawChannels.coerceIn(1, 2)
             val wavFile = File.createTempFile("meld_dec_", ".wav", inputFile.parentFile ?: File("."))
-            val bytesPerFrame = channels * 2
-            val hdr = buildWaveHeader(channels, sampleRate, 16, totalPcmBytes.toInt())
+            val hdr = buildWaveHeader(wavChannels, sampleRate, 16, totalPcmBytes.toInt())
             BufferedOutputStream(FileOutputStream(wavFile)).use { wavOut ->
                 wavOut.write(hdr)
                 FileInputStream(tempPcm).use { fis -> fis.copyTo(wavOut, 16 * 1024) }
@@ -415,13 +458,20 @@ object MediaEngine {
     /**
      * Converts CSV/TSV spreadsheet rows into a GitHub Markdown table (.md) with cell escaping.
      */
+    internal fun readTabularRows(inputFile: File): List<List<String>> {
+        if (inputFile.extension.equals("xlsx", ignoreCase = true)) {
+            return XlsxReader.parseRows(inputFile)
+        }
+        val delimiter = if (inputFile.extension.equals("tsv", ignoreCase = true)) '\t' else ','
+        val text = inputFile.bufferedReader().use { it.readText() }
+        return parseTabularRows(text, delimiter)
+    }
+
     fun convertCsvToMarkdownTable(inputFile: File, outputFile: File): String {
         require(inputFile.isFile && inputFile.length() <= MAX_TABULAR_BYTES) {
             "Spreadsheet missing or exceeds 10 MB limit."
         }
-        val delimiter = if (inputFile.extension.equals("tsv", ignoreCase = true)) '\t' else ','
-        val text = inputFile.bufferedReader().use { it.readText() }
-        val rows = parseTabularRows(text, delimiter)
+        val rows = readTabularRows(inputFile)
         if (rows.isEmpty()) {
             outputFile.writeText("| Empty |\n| --- |\n")
             return "Converted 0 rows"
@@ -442,22 +492,22 @@ object MediaEngine {
             sb.append("| ").append(padded.joinToString(" | ")).append(" |\n")
         }
 
+        val label = inputFile.extension.uppercase().ifBlank { "CSV" }
         outputFile.writeText(sb.toString())
-        return "Converted ${dataRows.size} CSV row(s) into Markdown table (.md)"
+        return "Converted ${dataRows.size} $label row(s) into Markdown table (.md)"
     }
 
     /**
-     * Converts CSV/TSV content into a formatted RFC 8259 JSON array of objects.
+     * Converts CSV/TSV/XLSX content into a formatted RFC 8259 JSON array of objects.
      */
     fun convertCsvToJson(inputFile: File, outputFile: File): String {
         require(inputFile.isFile && inputFile.length() <= MAX_TABULAR_BYTES) {
             "Spreadsheet missing or exceeds 10 MB limit."
         }
-        val delimiter = if (inputFile.extension.equals("tsv", ignoreCase = true)) '\t' else ','
-        val text = inputFile.bufferedReader().use { it.readText() }
-        val jsonResult = csvStringToJson(text, delimiter)
+        val jsonResult = tabularRowsToJson(readTabularRows(inputFile))
+        val label = inputFile.extension.uppercase().ifBlank { "CSV" }
         outputFile.writeText(jsonResult.first)
-        return "Converted ${jsonResult.second} CSV data row(s) into structured JSON"
+        return "Converted ${jsonResult.second} $label data row(s) into structured JSON"
     }
 
     data class ZipInputEntry(
@@ -815,8 +865,7 @@ object MediaEngine {
         return out
     }
 
-    internal fun csvStringToJson(csvText: String, delimiter: Char = ','): Pair<String, Int> {
-        val rows = parseTabularRows(csvText, delimiter)
+    internal fun tabularRowsToJson(rows: List<List<String>>): Pair<String, Int> {
         if (rows.isEmpty()) return "[]" to 0
 
         val headers = rows.first()
@@ -844,6 +893,9 @@ object MediaEngine {
         sb.append("]\n")
         return sb.toString() to dataRows.size
     }
+
+    internal fun csvStringToJson(csvText: String, delimiter: Char = ','): Pair<String, Int> =
+        tabularRowsToJson(parseTabularRows(csvText, delimiter))
 
     /**
      * Full RFC 4180 / TSV state-machine parser supporting multi-line quoted cells and "" escapes.

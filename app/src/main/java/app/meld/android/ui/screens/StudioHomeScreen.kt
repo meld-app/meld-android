@@ -8,8 +8,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -156,6 +158,7 @@ fun MeldStudioHomeScreen(
         // Top Brand Row: M meld (tap to replay opening!) + Works offline pill
         item {
             val brandBadge: @Composable () -> Unit = {
+                val brandReplayLabel = stringResource(R.string.replay_intro_title)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -165,8 +168,10 @@ fun MeldStudioHomeScreen(
                         .graphicsLayer {
                             alpha = if (!openingDriver.showOverlay || openingDriver.dockToHome.value >= 0.96f) 1f else 0f
                         }
+                        .defaultMinSize(minHeight = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onReplayIntro() }
+                        .semantics { contentDescription = brandReplayLabel }
+                        .clickable(role = Role.Button) { onReplayIntro() }
                         .padding(end = 6.dp)
                 ) {
                     Surface(
@@ -398,7 +403,9 @@ fun MeldStudioHomeScreen(
                         text = stringResource(R.string.quick_tools_heading),
                         style = MaterialTheme.typography.headlineSmall,
                         color = colors.textPrimary,
-                        modifier = Modifier.align(Alignment.CenterVertically)
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .semantics { heading() }
                     )
                     FlowRow(
                         modifier = Modifier.align(Alignment.CenterVertically),
@@ -624,7 +631,8 @@ fun MeldStudioHomeScreen(
                                 }
                             ),
                             style = MaterialTheme.typography.headlineSmall,
-                            color = colors.textPrimary
+                            color = colors.textPrimary,
+                            modifier = Modifier.semantics { heading() }
                         )
                         moreTools.chunked(columns).forEachIndexed { rowIdx, rowTools ->
                             Row(
@@ -697,7 +705,9 @@ fun MeldStudioHomeScreen(
                             text = stringResource(R.string.recent_outputs_heading),
                             style = MaterialTheme.typography.headlineSmall,
                             color = colors.textPrimary,
-                            modifier = Modifier.align(Alignment.CenterVertically)
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .semantics { heading() }
                         )
                         Box(
                             modifier = Modifier

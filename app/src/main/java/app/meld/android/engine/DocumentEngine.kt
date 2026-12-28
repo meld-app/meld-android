@@ -57,12 +57,19 @@ object DocumentEngine {
         minHeight: Int = 1,
         maxDim: Int = MAX_PDF_BITMAP_DIM
     ): Pair<Int, Int> {
-        val w = max(rawWidth, minWidth).coerceAtLeast(1)
-        val h = max(rawHeight, minHeight).coerceAtLeast(1)
-        val largest = max(w, h)
-        if (largest <= maxDim) return w to h
-        val scale = maxDim.toFloat() / largest.toFloat()
-        return max(1, (w * scale).toInt()) to max(1, (h * scale).toInt())
+        val baseW = rawWidth.coerceAtLeast(1)
+        val baseH = rawHeight.coerceAtLeast(1)
+        val minLongEdge = max(minWidth, minHeight)
+        val upscale = if (minLongEdge > 1) {
+            max(1f, minLongEdge.toFloat() / max(baseW, baseH).toFloat())
+        } else {
+            1f
+        }
+        val upW = baseW * upscale
+        val upH = baseH * upscale
+        val largest = max(upW, upH)
+        val finalScale = if (largest > maxDim) maxDim.toFloat() / largest else 1f
+        return max(1, (upW * finalScale).toInt()) to max(1, (upH * finalScale).toInt())
     }
 
     /**
@@ -627,17 +634,29 @@ object DocumentEngine {
                             }
 
                             if (nonEmptyStrokes.isNotEmpty()) {
+                                val padAspect = 2.4f
+                                val fitW: Float
+                                val fitH: Float
+                                if (boxW / max(1f, drawAreaH) > padAspect) {
+                                    fitH = drawAreaH
+                                    fitW = fitH * padAspect
+                                } else {
+                                    fitW = boxW
+                                    fitH = fitW / padAspect
+                                }
+                                val strokeL = boxLeft + (boxW - fitW) * 0.5f
+                                val strokeT = boxTop + (drawAreaH - fitH) * 0.5f
                                 for (stroke in nonEmptyStrokes) {
                                     val pts = stroke.points
                                     if (pts.size == 1) {
-                                        val px = boxLeft + pts[0].x.coerceIn(0f, 1f) * boxW
-                                        val py = boxTop + pts[0].y.coerceIn(0f, 1f) * drawAreaH
+                                        val px = strokeL + pts[0].x.coerceIn(0f, 1f) * fitW
+                                        val py = strokeT + pts[0].y.coerceIn(0f, 1f) * fitH
                                         c.drawCircle(px, py, 1.5f, dotPaint)
                                     } else {
                                         val path = Path()
                                         pts.forEachIndexed { idx, pt ->
-                                            val px = boxLeft + pt.x.coerceIn(0f, 1f) * boxW
-                                            val py = boxTop + pt.y.coerceIn(0f, 1f) * drawAreaH
+                                            val px = strokeL + pt.x.coerceIn(0f, 1f) * fitW
+                                            val py = strokeT + pt.y.coerceIn(0f, 1f) * fitH
                                             if (idx == 0) path.moveTo(px, py) else path.lineTo(px, py)
                                         }
                                         c.drawPath(path, inkPaint)
@@ -855,10 +874,14 @@ object DocumentEngine {
 
                 for (i in 0 until pageCount) {
                     onProgress?.invoke(i + 1, pageCount)
+                    var pageW = A4_WIDTH
+                    var pageH = A4_HEIGHT
                     val compressedBytes = renderer.openPage(i).use { page ->
-                        val rawW = max(120, (max(1, page.width) * scaleFactor).toInt())
-                        val rawH = max(160, (max(1, page.height) * scaleFactor).toInt())
-                        val (w, h) = boundedDimensions(rawW, rawH, 120, 160, MAX_PDF_BITMAP_DIM)
+                        pageW = max(1, page.width)
+                        pageH = max(1, page.height)
+                        val rawW = max(96, (pageW * scaleFactor).toInt())
+                        val rawH = max(96, (pageH * scaleFactor).toInt())
+                        val (w, h) = boundedDimensions(rawW, rawH, 1, 1, MAX_PDF_BITMAP_DIM)
 
                         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                         try {
@@ -885,9 +908,10 @@ object DocumentEngine {
                         decodeOpts
                     ) ?: throw IllegalStateException("Failed to decode compressed page $i")
                     try {
-                        val pageInfo = PdfDocument.PageInfo.Builder(A4_WIDTH, A4_HEIGHT, i + 1).create()
+                        val (outW, outH) = boundedDimensions(pageW, pageH, A4_WIDTH, A4_HEIGHT, MAX_PDF_BITMAP_DIM)
+                        val pageInfo = PdfDocument.PageInfo.Builder(outW, outH, i + 1).create()
                         val outPage = outDoc.startPage(pageInfo)
-                        val destRect = Rect(0, 0, A4_WIDTH, A4_HEIGHT)
+                        val destRect = Rect(0, 0, outW, outH)
                         outPage.canvas.drawBitmap(decoded, null, destRect, Paint(Paint.FILTER_BITMAP_FLAG))
                         outDoc.finishPage(outPage)
                     } finally {
@@ -1368,16 +1392,19 @@ object DocumentEngine {
     }
 
     /**
-     * Converts CSV/TSV table rows into a paginated print-ready vector table PDF.
+     * Converts CSV/TSV/XLSX table rows into a paginated print-ready vector table PDF,
+     * automatically switching to landscape A4 for wide tables (6+ columns).
      */
     fun convertSheetToPdf(inputFile: File, outputFile: File): String {
         require(inputFile.length() <= MAX_SHEET_BYTES) {
             "Spreadsheet exceeds 10 MB PDF table export limit."
         }
-        val delimiter = if (inputFile.extension.equals("tsv", ignoreCase = true)) '\t' else ','
-        val rows = MediaEngine.parseTabularRows(inputFile.bufferedReader().use { it.readText() }, delimiter)
+        val rows = MediaEngine.readTabularRows(inputFile)
         val rowCount = rows.size
         val colCount = rows.maxOfOrNull { it.size } ?: 0
+        val useLandscape = colCount >= 6
+        val pageW = if (useLandscape) A4_HEIGHT else A4_WIDTH
+        val pageH = if (useLandscape) A4_WIDTH else A4_HEIGHT
 
         val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(21, 24, 33)
@@ -1407,18 +1434,18 @@ object DocumentEngine {
         try {
             val headerRow = rows.firstOrNull() ?: emptyList()
             val dataRows = if (rows.size > 1) rows.drop(1) else emptyList()
-            val dataPerPage = 25
+            val dataPerPage = if (useLandscape) 16 else 25
             val totalPdfPages = if (dataRows.isEmpty()) 1 else ceil(dataRows.size / dataPerPage.toDouble()).toInt()
 
-            val effectiveCols = max(1, min(colCount, 12))
-            val tableWidth = A4_WIDTH - 72f
+            val effectiveCols = max(1, min(colCount, if (useLandscape) 14 else 12))
+            val tableWidth = pageW - 72f
             val colWidth = tableWidth / effectiveCols
             val maxChars = max(4, (colWidth / 5.5f).toInt())
             val rowHeight = 26f
             val topMargin = 64f
 
             for (p in 0 until totalPdfPages) {
-                val pageInfo = PdfDocument.PageInfo.Builder(A4_WIDTH, A4_HEIGHT, p + 1).create()
+                val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, p + 1).create()
                 val page = doc.startPage(pageInfo)
                 pagesWritten++
                 val canvas = page.canvas
@@ -1429,8 +1456,8 @@ object DocumentEngine {
 
                 // Always draw header row at top of every page
                 if (headerRow.isNotEmpty()) {
-                    canvas.drawRect(36f, topMargin, A4_WIDTH - 36f, topMargin + rowHeight, headerBg)
-                    canvas.drawRect(36f, topMargin, A4_WIDTH - 36f, topMargin + rowHeight, borderPaint)
+                    canvas.drawRect(36f, topMargin, pageW - 36f, topMargin + rowHeight, headerBg)
+                    canvas.drawRect(36f, topMargin, pageW - 36f, topMargin + rowHeight, borderPaint)
                     for (c in 0 until min(headerRow.size, effectiveCols)) {
                         val cellX = 40f + c * colWidth
                         val raw = headerRow[c]
@@ -1446,9 +1473,9 @@ object DocumentEngine {
                     val y = topMargin + slot * rowHeight
                     val row = dataRows[idx]
                     if (slot % 2 == 1) {
-                        canvas.drawRect(36f, y, A4_WIDTH - 36f, y + rowHeight, altRowBg)
+                        canvas.drawRect(36f, y, pageW - 36f, y + rowHeight, altRowBg)
                     }
-                    canvas.drawRect(36f, y, A4_WIDTH - 36f, y + rowHeight, borderPaint)
+                    canvas.drawRect(36f, y, pageW - 36f, y + rowHeight, borderPaint)
 
                     for (c in 0 until min(row.size, effectiveCols)) {
                         val cellX = 40f + c * colWidth
@@ -1466,7 +1493,8 @@ object DocumentEngine {
             runCatching { doc.close() }
         }
 
-        return "Rendered all $rowCount row(s) across $pagesWritten page(s) ($colCount cols) into A4 Table PDF"
+        val orient = if (useLandscape) "Landscape A4" else "Portrait A4"
+        return "Rendered all $rowCount row(s) across $pagesWritten page(s) ($colCount cols) into $orient Table PDF"
     }
 
     private fun renderSlideIntoRect(
@@ -1533,5 +1561,43 @@ object DocumentEngine {
                 else -> append(ch)
             }
         }
+    }
+
+    /**
+     * Reads common PDF /Info dictionary tags and checks for XMP metadata streams
+     * without rewriting or decoding the full file.
+     */
+    fun inspectPdfMetadata(inputFile: File): List<Pair<String, String>> {
+        if (!inputFile.isFile) return emptyList()
+        return runCatching {
+            val len = inputFile.length()
+            val chunk = 256 * 1024
+            val raw = if (len <= chunk * 2L) {
+                inputFile.readBytes()
+            } else {
+                val head = ByteArray(chunk)
+                val tail = ByteArray(chunk)
+                java.io.RandomAccessFile(inputFile, "r").use { raf ->
+                    raf.readFully(head)
+                    raf.seek(len - chunk)
+                    raf.readFully(tail)
+                }
+                head + tail
+            }
+            val text = String(raw, StandardCharsets.ISO_8859_1)
+            val tags = mutableListOf<Pair<String, String>>()
+            val fields = listOf("Title", "Author", "Subject", "Creator", "Producer")
+            for (field in fields) {
+                val match = Regex("/$field\\s*\\(([^()]{1,120})\\)").find(text)
+                val value = match?.groupValues?.getOrNull(1)?.trim()
+                if (!value.isNullOrBlank()) {
+                    tags.add(field to value)
+                }
+            }
+            if (text.contains("/Type /Metadata") || text.contains("/Type/Metadata") || text.contains("<x:xmpmeta")) {
+                tags.add("XMP" to "Embedded metadata stream")
+            }
+            tags
+        }.getOrDefault(emptyList())
     }
 }

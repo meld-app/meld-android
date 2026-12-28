@@ -236,7 +236,8 @@ fun MeldResultScreen(
                                 backgroundColor = colors.butter,
                                 contentColor = colors.inkOnAccent,
                                 onClick = { showInspectorSheet = true },
-                                height = 42.dp
+                                height = 48.dp,
+                                fillWidth = false
                             )
                         }
                         if (isTextCopyable) {
@@ -246,7 +247,8 @@ fun MeldResultScreen(
                                 backgroundColor = colors.mint,
                                 contentColor = colors.inkOnAccent,
                                 onClick = copyTextToClipboard,
-                                height = 42.dp
+                                height = 48.dp,
+                                fillWidth = false
                             )
                         }
                     }
@@ -448,7 +450,9 @@ fun MeldResultScreen(
             result = result,
             onDismiss = { showInspectorSheet = false },
             onCopyText = copyTextToClipboard,
-            onExtractZipEntry = onExtractZipEntry
+            onExtractZipEntry = onExtractZipEntry,
+            onOpenExternal = onOpenExternal,
+            onShare = onShare
         )
     }
 }

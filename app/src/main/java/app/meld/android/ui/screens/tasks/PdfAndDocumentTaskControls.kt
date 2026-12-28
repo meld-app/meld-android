@@ -74,7 +74,7 @@ internal fun CompressTaskControls(
     onUpdateTargetKb: (Int) -> Unit
 ) {
     val sourceKb = max(40, (sourceBytes / 1024.0).toInt())
-    val maxSliderKb = max(30, minOf(sourceKb, 2000))
+    val maxSliderKb = max(120, minOf(sourceKb, 4096))
     var showCustomInput by remember { mutableStateOf(false) }
     var customText by remember(showCustomInput) { mutableStateOf(targetKb.toString()) }
     val displayKb by animateIntAsState(
@@ -195,12 +195,26 @@ internal fun CompressTaskControls(
             afterRatio = (targetKb.toFloat() / max(1, sourceKb).toFloat())
         )
 
-        // Presets Row matching Reference Page 2
-        val presets = listOf(25, 40, 60)
+        // Adaptive presets: compact KB targets for small files, portal limits for large PDFs/photos
+        val presets = remember(sourceKb) {
+            if (sourceKb <= 150) {
+                listOf(25, 40, 60)
+            } else {
+                listOf(100, 200, 500, 1024, 2048)
+                    .filter { it < sourceKb }
+                    .take(4)
+                    .ifEmpty { listOf(25, 40, 60) }
+            }
+        }
         MeldAdaptiveChipRow(horizontalSpacing = 10.dp) {
             presets.forEach { preset ->
+                val chipLabel = when (preset) {
+                    1024 -> stringResource(R.string.mb_value_format, 1)
+                    2048 -> stringResource(R.string.mb_value_format, 2)
+                    else -> stringResource(R.string.kb_value_format, preset)
+                }
                 TactileChipPill(
-                    label = stringResource(R.string.kb_value_format, preset),
+                    label = chipLabel,
                     selected = !showCustomInput && targetKb == preset,
                     onClick = {
                         showCustomInput = false

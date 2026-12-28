@@ -5,6 +5,8 @@ import app.meld.android.R
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,8 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -35,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,11 +47,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import app.meld.android.model.ConversionResult
 import app.meld.android.model.SelectedFileInfo
 import app.meld.android.ui.components.TactileCard
+import app.meld.android.ui.components.TactileChipPill
 import app.meld.android.ui.components.TactileCircleIconButton
 import app.meld.android.ui.components.TactilePillButton
 import app.meld.android.ui.components.ZipInspectEntry
@@ -75,7 +86,9 @@ internal fun ResultOutputInspectorSheet(
     result: ConversionResult,
     onDismiss: () -> Unit,
     onCopyText: () -> Unit,
-    onExtractZipEntry: (File, String) -> Unit = { _, _ -> }
+    onExtractZipEntry: (File, String) -> Unit = { _, _ -> },
+    onOpenExternal: (File) -> Unit = {},
+    onShare: (File) -> Unit = {}
 ) {
     val colors = meldColors
     val file = result.outputFile
@@ -84,7 +97,14 @@ internal fun ResultOutputInspectorSheet(
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
     val previewHeight = (screenHeightDp * 0.44f).dp.coerceIn(180.dp, 340.dp)
 
+    val unpackedDir = remember(file.absolutePath, result.outputSizeBytes) {
+        if (ext == "txt") {
+            file.parentFile?.let { File(it, "${file.nameWithoutExtension}_files") }?.takeIf { it.isDirectory }
+        } else null
+    }
+
     val titleRes = when {
+        unpackedDir != null -> R.string.inspector_title_extracted
         ext in setOf("md", "txt", "json", "html") -> R.string.inspector_title_text
         ext == "zip" -> R.string.inspector_title_zip
         ext == "pdf" -> R.string.inspector_title_pdf
@@ -125,6 +145,81 @@ internal fun ResultOutputInspectorSheet(
             }
 
             when {
+                unpackedDir != null -> {
+                    var extractedFiles by remember(unpackedDir.absolutePath) {
+                        mutableStateOf<List<Pair<String, File>>>(emptyList())
+                    }
+                    LaunchedEffect(unpackedDir.absolutePath) {
+                        extractedFiles = withContext(Dispatchers.IO) {
+                            unpackedDir.walkTopDown()
+                                .filter { it.isFile }
+                                .sortedBy { it.relativeTo(unpackedDir).path }
+                                .map { it.relativeTo(unpackedDir).path.replace(File.separatorChar, '/') to it }
+                                .toList()
+                        }
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.inspector_extracted_summary,
+                            extractedFiles.size,
+                            SelectedFileInfo.formatByteCount(extractedFiles.sumOf { it.second.length() })
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary
+                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(previewHeight),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(extractedFiles.size, key = { idx -> extractedFiles[idx].second.absolutePath }) { idx ->
+                            val (relPath, childFile) = extractedFiles[idx]
+                            TactileCard(
+                                backgroundColor = colors.surface,
+                                cornerRadius = 14.dp,
+                                elevationOffset = 1.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = relPath,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.textPrimary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = SelectedFileInfo.formatByteCount(childFile.length()),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                    TactileCircleIconButton(
+                                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = stringResource(R.string.action_open),
+                                        onClick = { onOpenExternal(childFile) },
+                                        size = 40.dp
+                                    )
+                                    TactileCircleIconButton(
+                                        icon = Icons.Default.IosShare,
+                                        contentDescription = stringResource(R.string.action_share),
+                                        onClick = { onShare(childFile) },
+                                        size = 40.dp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 ext in setOf("md", "txt", "json", "html") -> {
                     var loadedText by remember(file.absolutePath) { mutableStateOf("") }
                     var wasTruncated by remember(file.absolutePath) { mutableStateOf(false) }
@@ -145,7 +240,8 @@ internal fun ResultOutputInspectorSheet(
                             backgroundColor = colors.mint,
                             contentColor = colors.inkOnAccent,
                             onClick = onCopyText,
-                            height = 40.dp
+                            height = 48.dp,
+                            fillWidth = false
                         )
                     }
                     if (wasTruncated) {
@@ -238,7 +334,9 @@ internal fun ResultOutputInspectorSheet(
                                                 onExtractZipEntry(file, entry.name)
                                             },
                                             backgroundColor = colors.lavender,
-                                            contentColor = colors.inkOnAccent
+                                            contentColor = colors.inkOnAccent,
+                                            height = 48.dp,
+                                            fillWidth = false
                                         )
                                     }
                                 }
@@ -317,17 +415,21 @@ internal fun ResultOutputInspectorSheet(
                         ) {
                             val bmp = pageBmp
                             if (bmp != null && !bmp.isRecycled) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
+                                ZoomablePreviewImage(
+                                    bitmap = bmp,
                                     contentDescription = stringResource(R.string.cd_result_preview),
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize()
+                                    resetKey = "${file.absolutePath}_$currentIndex"
                                 )
                             } else {
                                 CircularProgressIndicator(color = colors.coral)
                             }
                         }
                     }
+                    Text(
+                        text = stringResource(R.string.inspector_zoom_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
                 }
 
                 else -> {
@@ -365,19 +467,98 @@ internal fun ResultOutputInspectorSheet(
                         ) {
                             val bmp = imgBmp
                             if (bmp != null && !bmp.isRecycled) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
+                                ZoomablePreviewImage(
+                                    bitmap = bmp,
                                     contentDescription = stringResource(R.string.cd_result_preview),
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize()
+                                    resetKey = file.absolutePath
                                 )
                             } else {
                                 CircularProgressIndicator(color = colors.coral)
                             }
                         }
                     }
+                    Text(
+                        text = stringResource(R.string.inspector_zoom_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ZoomablePreviewImage(
+    bitmap: android.graphics.Bitmap,
+    contentDescription: String,
+    resetKey: Any
+) {
+    var scale by remember(resetKey) { mutableFloatStateOf(1f) }
+    var offset by remember(resetKey) { mutableStateOf(Offset.Zero) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .onSizeChanged { boxSize = it }
+            .pointerInput(resetKey) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        if (scale > 1.05f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = 2.5f
+                        }
+                    }
+                )
+            }
+            .pointerInput(resetKey) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    val nextScale = (scale * zoom).coerceIn(1f, 4f)
+                    if (nextScale <= 1.01f) {
+                        scale = 1f
+                        offset = Offset.Zero
+                    } else {
+                        val maxX = ((nextScale - 1f) * boxSize.width) / 2f
+                        val maxY = ((nextScale - 1f) * boxSize.height) / 2f
+                        scale = nextScale
+                        offset = Offset(
+                            x = (offset.x + pan.x).coerceIn(-maxX, maxX),
+                            y = (offset.y + pan.y).coerceIn(-maxY, maxY)
+                        )
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                }
+        )
+        if (scale > 1.05f) {
+            TactileChipPill(
+                label = stringResource(R.string.inspector_reset_zoom),
+                selected = false,
+                onClick = {
+                    scale = 1f
+                    offset = Offset.Zero
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+            )
         }
     }
 }

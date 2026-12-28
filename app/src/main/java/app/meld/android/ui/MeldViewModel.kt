@@ -48,7 +48,8 @@ enum class SamplePreset(@StringRes val labelRes: Int, @StringRes val badgeRes: I
     PPTX_DECK(R.string.sample_pptx_label, R.string.sample_pptx_badge),
     STUDIO_IMAGE(R.string.sample_image_label, R.string.sample_image_badge),
     SYNTH_AUDIO(R.string.sample_audio_label, R.string.sample_audio_badge),
-    BENCHMARK_CSV(R.string.sample_csv_label, R.string.sample_csv_badge)
+    BENCHMARK_CSV(R.string.sample_csv_label, R.string.sample_csv_badge),
+    ZIP_ARCHIVE(R.string.sample_zip_label, R.string.sample_zip_badge)
 }
 
 enum class DockTab(@StringRes val labelRes: Int) {
@@ -90,8 +91,30 @@ data class MeldUiState(
 
 class MeldViewModel : ViewModel() {
 
-    private companion object {
-        const val PREFS_NAME = "meld_prefs"
+    companion object {
+        internal fun inferExtensionFromMime(mime: String?): String? {
+            val clean = mime?.lowercase()?.substringBefore(';')?.trim() ?: return null
+            if (clean.isEmpty()) return null
+            return when (clean) {
+                "image/heic" -> "heic"
+                "image/heif" -> "heif"
+                "image/jpeg", "image/jpg" -> "jpg"
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                "application/pdf" -> "pdf"
+                "application/zip", "application/x-zip-compressed" -> "zip"
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xlsx"
+                "text/csv", "text/comma-separated-values" -> "csv"
+                "text/tab-separated-values" -> "tsv"
+                "text/plain" -> "txt"
+                else -> runCatching {
+                    MimeTypeMap.getSingleton().getExtensionFromMimeType(clean)
+                }.getOrNull()
+            }
+        }
+
+        private const val PREFS_NAME = "meld_prefs"
         const val KEY_AUTO_DOWNLOADS = "default_save_to_downloads"
         const val KEY_THEME_MODE = "app_theme_mode"
         const val KEY_HANDOUT_PAGES = "handout_pages_per_sheet"
@@ -212,10 +235,17 @@ class MeldViewModel : ViewModel() {
     }
 
     fun openTask(tool: MeldToolId) {
-        _uiState.update {
-            it.copy(
+        _uiState.update { state ->
+            val freshOptions = if (tool == MeldToolId.PDF_ORGANIZE) {
+                val pages = (state.selectedFile?.pageCount ?: 4).coerceAtLeast(1)
+                state.options.copy(organizePages = (1..pages).map { PdfOrganizePageSpec(it, 0) })
+            } else {
+                state.options
+            }
+            state.copy(
                 route = MeldScreenRoute.Task(tool),
-                stagedBatchFiles = seedBatchForTool(tool, it.selectedFile),
+                options = freshOptions,
+                stagedBatchFiles = seedBatchForTool(tool, state.selectedFile),
                 bannerMessage = null,
                 isBannerError = false
             )
@@ -252,6 +282,34 @@ class MeldViewModel : ViewModel() {
         _uiState.update { it.copy(showRecentHistorySheet = visible) }
     }
 
+    private fun unpackedFilesDirFor(manifestFile: File): File? {
+        if (!manifestFile.extension.equals("txt", ignoreCase = true)) return null
+        val parent = manifestFile.parentFile ?: return null
+        return File(parent, "${manifestFile.nameWithoutExtension}_files").takeIf { it.isDirectory }
+    }
+
+    private fun saveOutputOrUnpackedFolder(context: Context, file: File): Pair<String?, Int> {
+        val unpackedDir = unpackedFilesDirFor(file)
+        if (unpackedDir != null) {
+            val extractedFiles = unpackedDir.walkTopDown().filter { it.isFile }.toList()
+            if (extractedFiles.isNotEmpty()) {
+                val subFolder = file.nameWithoutExtension
+                var savedCount = 0
+                extractedFiles.forEach { child ->
+                    val rel = runCatching {
+                        child.relativeTo(unpackedDir).parent?.replace(File.separatorChar, '/')
+                    }.getOrNull()
+                    val relativeSub = if (rel.isNullOrBlank()) subFolder else "$subFolder/$rel"
+                    if (persistToDownloads(context, child, subFolder = relativeSub) != null) {
+                        savedCount++
+                    }
+                }
+                return if (savedCount > 0) "Downloads/MELD/$subFolder" to savedCount else null to 0
+            }
+        }
+        return persistToDownloads(context, file) to 1
+    }
+
     fun removeRecentResult(context: Context, conversion: ConversionResult) {
         val targetPath = conversion.outputFile.absolutePath
         val updatedRecents = _uiState.value.recentResults.filterNot {
@@ -263,6 +321,9 @@ class MeldViewModel : ViewModel() {
                 val outputsDir = File(appContext.cacheDir, "outputs").canonicalPath
                 val candidateCanonical = runCatching { conversion.outputFile.canonicalPath }.getOrNull()
                 if (candidateCanonical != null && candidateCanonical.startsWith(outputsDir)) {
+                    unpackedFilesDirFor(conversion.outputFile)?.let { dir ->
+                        runCatching { dir.deleteRecursively() }
+                    }
                     runCatching { conversion.outputFile.delete() }
                 }
                 persistRecentResultsLocked(appContext, updatedRecents)
@@ -433,7 +494,17 @@ class MeldViewModel : ViewModel() {
         }
 
         viewModelScope.launch {
-            val renamed = withContext(Dispatchers.IO) { currentFile.renameTo(targetFile) }
+            val renamed = withContext(Dispatchers.IO) {
+                val oldUnpackedDir = unpackedFilesDirFor(currentFile)
+                val ok = currentFile.renameTo(targetFile)
+                if (ok && oldUnpackedDir != null) {
+                    val newUnpackedDir = File(parentDir, "${targetFile.nameWithoutExtension}_files")
+                    if (!newUnpackedDir.exists()) {
+                        oldUnpackedDir.renameTo(newUnpackedDir)
+                    }
+                }
+                ok
+            }
             if (!renamed) {
                 showBanner(context.getString(R.string.vm_err_rename_invalid), isError = true)
                 return@launch
@@ -635,6 +706,7 @@ class MeldViewModel : ViewModel() {
                         SamplePreset.STUDIO_IMAGE -> SampleFileFactory.createSampleImage(sampleDir)
                         SamplePreset.SYNTH_AUDIO -> SampleFileFactory.createSampleAudioWav(sampleDir)
                         SamplePreset.BENCHMARK_CSV -> SampleFileFactory.createSampleCsv(sampleDir)
+                        SamplePreset.ZIP_ARCHIVE -> SampleFileFactory.createSampleZip(sampleDir)
                     }
                     buildFileInfo(file)
                 }
@@ -711,14 +783,17 @@ class MeldViewModel : ViewModel() {
                 result.onSuccess { imported ->
                     _uiState.update {
                         val activeTaskTool = (it.route as? MeldScreenRoute.Task)?.tool
+                        val stayOnTask = activeTaskTool != null && activeTaskTool.acceptsExtension(imported.extension)
                         it.copy(
                             isProcessing = false,
                             selectedFile = imported,
                             isSelectedFileSample = false,
-                            stagedBatchFiles = if (activeTaskTool != null) {
+                            route = if (stayOnTask) it.route else MeldScreenRoute.Home,
+                            activeTab = if (stayOnTask) it.activeTab else DockTab.STUDIO,
+                            stagedBatchFiles = if (stayOnTask) {
                                 seedBatchForTool(activeTaskTool, imported)
                             } else {
-                                it.stagedBatchFiles
+                                emptyList()
                             },
                             options = clampOptionsForFile(imported, it.options),
                             bannerMessage = context.getString(R.string.vm_ready_file, imported.cleanTitle),
@@ -838,7 +913,10 @@ class MeldViewModel : ViewModel() {
                     }
                     val targetTool = when {
                         imported.all { it.extension.equals("pdf", ignoreCase = true) } -> MeldToolId.PDF_MERGE
-                        imported.all { MeldToolId.COLLAGE.acceptsExtension(it.extension) } -> MeldToolId.COLLAGE
+                        imported.all { MeldToolId.COLLAGE.acceptsExtension(it.extension) } -> {
+                            if (imported.size > MeldToolId.COLLAGE.maxBatchCount) MeldToolId.IMG_TO_PDF
+                            else MeldToolId.COLLAGE
+                        }
                         else -> MeldToolId.PACK_ZIP
                     }
                     val trimmedBatch = imported.take(targetTool.maxBatchCount)
@@ -909,12 +987,13 @@ class MeldViewModel : ViewModel() {
 
         val candidateExt = if (sanitized.contains('.')) sanitized.substringAfterLast('.', "") else ""
         val withExt = if (VALID_EXT_REGEX.matches(candidateExt)) {
-            sanitized
+            val baseCapped = sanitized.substringBeforeLast('.').take(80).ifBlank { "document" }
+            "$baseCapped.$candidateExt"
         } else {
             val mime = resolver.getType(uri)
-            val inferred = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
-            val baseOnly = sanitized.substringBeforeLast('.').ifBlank { "document" }
-            if (!inferred.isNullOrBlank()) "$baseOnly.$inferred" else sanitized
+            val inferred = inferExtensionFromMime(mime)
+            val baseOnly = sanitized.substringBeforeLast('.').take(80).ifBlank { "document" }
+            if (!inferred.isNullOrBlank()) "$baseOnly.$inferred" else baseOnly
         }
 
         val importDir = File(context.cacheDir, "imports").apply { mkdirs() }
@@ -1057,8 +1136,15 @@ class MeldViewModel : ViewModel() {
                     _uiState.update { it.copy(isProcessing = false, processingProgress = null) }
                     return@launch
                 }
-                val autoSavedPath = if (current.defaultSaveToDownloads) {
-                    withContext(Dispatchers.IO) { persistToDownloads(context, result.outputFile) }
+                val autoSavedBanner = if (current.defaultSaveToDownloads) {
+                    withContext(Dispatchers.IO) {
+                        val (savedPath, count) = saveOutputOrUnpackedFolder(context, result.outputFile)
+                        when {
+                            savedPath == null -> null
+                            count > 1 -> context.getString(R.string.vm_saved_folder_to, count, savedPath)
+                            else -> context.getString(R.string.vm_auto_saved_to, savedPath)
+                        }
+                    }
                 } else null
                 val updatedRecents = (
                     listOf(result) + _uiState.value.recentResults.filterNot {
@@ -1079,7 +1165,7 @@ class MeldViewModel : ViewModel() {
                         route = MeldScreenRoute.Result(result),
                         recentResults = updatedRecents,
                         cachedStorageBytes = cacheBytes,
-                        bannerMessage = autoSavedPath?.let { context.getString(R.string.vm_auto_saved_to, it) },
+                        bannerMessage = autoSavedBanner,
                         isBannerError = false
                     )
                 }
@@ -1106,37 +1192,11 @@ class MeldViewModel : ViewModel() {
     fun saveToDownloads(context: Context, file: File) {
         viewModelScope.launch {
             val message = withContext(Dispatchers.IO) {
-                val unpackedDir = if (file.extension.lowercase() == "txt") {
-                    File(file.parentFile, "${file.nameWithoutExtension}_files").takeIf { it.isDirectory }
-                } else {
-                    null
-                }
-                if (unpackedDir != null) {
-                    val extractedFiles = unpackedDir.walkTopDown().filter { it.isFile }.toList()
-                    if (extractedFiles.isNotEmpty()) {
-                        val subFolder = file.nameWithoutExtension
-                        var savedCount = 0
-                        extractedFiles.forEach { child ->
-                            val rel = runCatching {
-                                child.relativeTo(unpackedDir).parent?.replace(File.separatorChar, '/')
-                            }.getOrNull()
-                            val relativeSub = if (rel.isNullOrBlank()) subFolder else "$subFolder/$rel"
-                            if (persistToDownloads(context, child, subFolder = relativeSub) != null) {
-                                savedCount++
-                            }
-                        }
-                        return@withContext if (savedCount > 0) {
-                            context.getString(R.string.vm_saved_folder_to, savedCount, "Downloads/MELD/$subFolder")
-                        } else {
-                            context.getString(R.string.vm_saved_locally_share)
-                        }
-                    }
-                }
-                val savedPath = persistToDownloads(context, file)
-                if (savedPath != null) {
-                    context.getString(R.string.vm_saved_to, savedPath)
-                } else {
-                    context.getString(R.string.vm_saved_locally_share)
+                val (savedPath, count) = saveOutputOrUnpackedFolder(context, file)
+                when {
+                    savedPath == null -> context.getString(R.string.vm_saved_locally_share)
+                    count > 1 -> context.getString(R.string.vm_saved_folder_to, count, savedPath)
+                    else -> context.getString(R.string.vm_saved_to, savedPath)
                 }
             }
             _uiState.update {
@@ -1254,14 +1314,35 @@ class MeldViewModel : ViewModel() {
     }
 
     private fun pruneOldCacheFiles(dir: File, maxKeep: Int) {
-        val files = dir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() } ?: return
+        val entries = dir.listFiles() ?: return
         val activeInputPath = _uiState.value.selectedFile?.file?.absolutePath
         val stagedPaths = _uiState.value.stagedBatchFiles.map { it.file.absolutePath }.toSet()
         val recentPaths = _uiState.value.recentResults.map { it.outputFile.absolutePath }.toSet()
+        val files = entries.filter { it.isFile }.sortedByDescending { it.lastModified() }
+        val keptManifestBases = files.take(maxKeep)
+            .filter { it.extension.equals("txt", ignoreCase = true) }
+            .mapTo(HashSet()) { it.nameWithoutExtension }
+
         files.drop(maxKeep).forEach { candidate ->
             val path = candidate.absolutePath
             if (path != activeInputPath && path !in stagedPaths && path !in recentPaths) {
+                unpackedFilesDirFor(candidate)?.let { unpacked ->
+                    runCatching { unpacked.deleteRecursively() }
+                }
                 candidate.delete()
+            } else if (candidate.extension.equals("txt", ignoreCase = true)) {
+                keptManifestBases.add(candidate.nameWithoutExtension)
+            }
+        }
+
+        val recentManifestBases = _uiState.value.recentResults
+            .filter { it.outputFile.extension.equals("txt", ignoreCase = true) }
+            .map { it.outputFile.nameWithoutExtension }
+            .toSet()
+        entries.filter { it.isDirectory && it.name.endsWith("_files") }.forEach { unpackedDir ->
+            val base = unpackedDir.name.removeSuffix("_files")
+            if (base !in keptManifestBases && base !in recentManifestBases) {
+                runCatching { unpackedDir.deleteRecursively() }
             }
         }
     }
@@ -1274,10 +1355,13 @@ class MeldViewModel : ViewModel() {
         val clampedPdfImagePage = current.pdfImagePage.coerceIn(1, pages)
         val clampedPptxImageSlide = current.pptxImageSlide.coerceIn(1, slides)
         val fileKb = (info.sizeBytes / 1024L).toInt().coerceAtLeast(10)
-        val sensibleTargetKb = if (current.targetKb >= fileKb && fileKb >= 16) {
-            (fileKb * 0.6f).toInt().coerceIn(10, fileKb - 2)
-        } else {
-            current.targetKb.coerceIn(10, maxOf(40, fileKb))
+        val sensibleTargetKb = when {
+            fileKb >= 200 && (current.targetKb >= fileKb || current.targetKb < fileKb / 10) ->
+                (fileKb * 0.6f).toInt().coerceIn(40, 2048)
+            current.targetKb >= fileKb && fileKb >= 16 ->
+                (fileKb * 0.6f).toInt().coerceIn(10, fileKb - 2)
+            else ->
+                current.targetKb.coerceIn(10, maxOf(40, minOf(fileKb, 4096)))
         }
         return current.copy(
             pageRangeStart = start,

@@ -73,6 +73,8 @@
     <string name="sample_audio_badge">PCM WAV</string>
     <string name="sample_csv_label">Benchmark.csv</string>
     <string name="sample_csv_badge">5 rows</string>
+    <string name="sample_zip_label">Sample_Bundle.zip</string>
+    <string name="sample_zip_badge">3 files</string>
 
     <plurals name="file_page_count">
         <item quantity="one">%1$d page</item>
@@ -141,7 +143,6 @@
     <string name="file_info_inline">%1$s · %2$s</string>
     <string name="built_in_sample_ready">Built-in studio sample ready</string>
     <string name="incompatible_file_notice">This tool doesn\'t accept .%1$s files. Choose a compatible file or load a studio sample.</string>
-    <string name="change_short">Change</string>
     <string name="action_choose_file">Choose file</string>
     <string name="action_use_sample_file">Use sample</string>
     <string name="tool_requires_sample_tag">Uses sample</string>
@@ -155,6 +156,7 @@
     <string name="aim_for_label">AIM FOR</string>
     <string name="unit_kb">KB</string>
     <string name="kb_value_format">%1$d KB</string>
+    <string name="mb_value_format">%1$d MB</string>
     <string name="custom_preset_label">Custom</string>
     <string name="custom_kb_input_label">Custom size limit (10–%1$d KB)</string>
     <string name="before_now_label">Now</string>
@@ -231,6 +233,10 @@
     <string name="rename_dialog_confirm">Rename</string>
     <string name="inspector_title_text">Text Inspector (%1$s)</string>
     <string name="inspector_title_zip">Archive Contents (%1$s)</string>
+    <string name="inspector_title_extracted">Extracted Files (%1$s)</string>
+    <string name="inspector_extracted_summary">%1$d file(s) · %2$s extracted locally</string>
+    <string name="inspector_reset_zoom">Reset zoom</string>
+    <string name="inspector_zoom_hint">Pinch or double-tap preview to zoom.</string>
     <string name="inspector_title_pdf">PDF Page Viewer (%1$s)</string>
     <string name="inspector_title_pptx">Slide Viewer (%1$s)</string>
     <string name="inspector_title_image">Image Inspector (%1$s)</string>
@@ -622,6 +628,8 @@
     <string name="organize_rotate_angle">%1$d°</string>
     <string name="organize_reset">Reset</string>
     <string name="cd_rotate_page">Rotate page 90 degrees</string>
+    <string name="cd_rotate_page_left">Rotate page left 90 degrees</string>
+    <string name="cd_duplicate_page">Duplicate page</string>
     <string name="cd_delete_page">Remove page</string>
     <string name="organize_cta_pages">Save %1$d-page PDF</string>
 
@@ -641,6 +649,13 @@
     <string name="redact_scope_all_pages">All %1$d pages</string>
     <string name="redact_scope_single_page">Page %1$d only</string>
     <string name="redact_page_stepper_label">Preview &amp; redact page (1–%1$d)</string>
+    <string name="redact_preview_page_stepper_label">Preview page (1–%1$d) — applies to all</string>
+    <string name="redact_drag_hint">Drag on the page to draw custom redaction boxes, or tap presets below.</string>
+    <string name="redact_undo_box">Undo box</string>
+    <string name="redact_clear_boxes">Clear all</string>
+    <string name="metadata_preview_header">DETECTED METADATA TO REMOVE</string>
+    <string name="metadata_preview_clean">No obvious author, GPS, or camera tags detected — safe to verify and clean.</string>
+
     <string name="tool_word_to_pdf_title">Word to PDF</string>
     <string name="tool_word_to_pdf_badge">Text only</string>
     <string name="tool_word_to_pdf_subtitle">Convert .docx text to PDF</string>
