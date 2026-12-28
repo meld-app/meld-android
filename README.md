@@ -42,6 +42,7 @@ Native Android application (`2.2.0`) built with **Kotlin 2.0**, **Jetpack Compos
 | **PDF to Markdown** | `Convert` | Extracts per-page document text (uncompressed/`FlateDecode` streams, `TJ` arrays, `/ToUnicode` CMaps & Android 15 `PdfRenderer`) and headings into `.md`. |
 | **PDF to HTML5** | `Convert` | Builds a dark-mode standalone HTML5 reader with extracted page text and embedded visual page cards. |
 | **PDF to Word** | `Convert` | Generates valid OpenXML Microsoft Word `.docx` packages with extracted per-page text and visual page fallback. |
+| **Word to PDF** | `Convert` | Basic offline `.docx` to PDF conversion; complex layouts are not fully matched. |
 | **PDF to Text** | `Convert` | Extracts per-page plain text and document metadata summaries into `.txt`. |
 | **Compress** | `Tools` | Downsamples & re-encodes PDF pages to a target KB budget. |
 | **Handout** | `Tools` | Builds **2-up**, **3-up (study layout with ruled note lines)**, or **4-up** sheets. |

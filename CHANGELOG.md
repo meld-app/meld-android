@@ -4,6 +4,13 @@ All notable changes to **MELD for Android** are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Basic offline Word (`.docx`) to PDF conversion. Complex layouts are not fully matched.
+- Optional AES-256 password for `Lock & Stamp`, using `pdfbox-android`.
+
+### Security
+- Word to PDF rejects XML DOCTYPE/ENTITY declarations and limits unpacked file size.
+
 ## [2.2.0] - 2026-12-23
 
 ### Added
