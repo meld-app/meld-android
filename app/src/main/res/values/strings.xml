@@ -662,4 +662,8 @@
     <string name="tool_word_to_pdf_cta">Export PDF</string>
     <string name="tool_word_to_pdf_result">Word PDF ready.</string>
     <string name="stamp_password_label">Password to open (optional)</string>
+    <string name="welcome_title">What should we call you?</string>
+    <string name="welcome_label">Name (stored only on this phone)</string>
+    <string name="welcome_save">Save</string>
+    <string name="welcome_skip">Skip</string>
 </resources>

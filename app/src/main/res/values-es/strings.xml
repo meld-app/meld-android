@@ -665,4 +665,8 @@
     <string name="tool_word_to_pdf_cta">Exportar PDF</string>
     <string name="tool_word_to_pdf_result">PDF de Word listo.</string>
     <string name="stamp_password_label">Contraseña para abrir (opcional)</string>
+    <string name="welcome_title">¿Cómo te llamas?</string>
+    <string name="welcome_label">Nombre (solo se guarda en este teléfono)</string>
+    <string name="welcome_save">Guardar</string>
+    <string name="welcome_skip">Omitir</string>
 </resources>

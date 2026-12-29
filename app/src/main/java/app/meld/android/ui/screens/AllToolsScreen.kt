@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -118,13 +119,9 @@ fun MeldAllToolsScreen(
         }
     }
 
-    val pastelCycle = listOf(
-        colors.surface to true,
-        colors.mint to false,
-        colors.butter to false,
-        colors.periwinkle to false,
-        colors.lavender to false
-    )
+    val gridWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp -
+        contentStartPadding.value - 20f
+    val columns = MeldAdaptiveLayout.toolColumnsForGridWidth(gridWidth, fontScale)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -327,117 +324,57 @@ fun MeldAllToolsScreen(
                             )
                         }
                     }
-                } else {
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val columns = MeldAdaptiveLayout.toolColumnsForGridWidth(maxWidth.value, fontScale)
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            filtered.chunked(columns).forEachIndexed { rowIdx, rowTools ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(IntrinsicSize.Min),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    rowTools.forEachIndexed { colIdx, tool ->
-                                        val (bg, isNeutral) = pastelCycle[(rowIdx * columns + colIdx) % pastelCycle.size]
-                                        val cardInk = if (isNeutral) colors.textPrimary else colors.inkOnAccent
-                                        val cardSubInk = if (isNeutral) colors.textSecondary else colors.inkOnAccent.copy(alpha = 0.85f)
-                                        val innerChipBg = if (isNeutral) colors.warmSurface else colors.surface
-                                        val innerChipBorder = if (isNeutral) colors.border else colors.inkOnAccent
-                                        TactileCard(
-                                            backgroundColor = bg,
-                                            cornerRadius = 22.dp,
-                                            onClick = { onOpenTask(tool) },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                                .meldSharedToolBounds("tool-${tool.name}")
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .padding(14.dp),
-                                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Surface(
-                                                        modifier = Modifier.size(34.dp),
-                                                        shape = CircleShape,
-                                                        color = innerChipBg,
-                                                        border = BorderStroke(1.5.dp, innerChipBorder)
-                                                    ) {
-                                                        Box(contentAlignment = Alignment.Center) {
-                                                            Icon(
-                                                                imageVector = iconForTool(tool),
-                                                                contentDescription = null,
-                                                                tint = colors.textPrimary,
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                    Surface(
-                                                        shape = CircleShape,
-                                                        color = innerChipBg,
-                                                        border = BorderStroke(1.2.dp, innerChipBorder)
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(tool.badgeRes),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            fontSize = 12.sp,
-                                                            color = colors.textPrimary,
-                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                                        )
-                                                    }
-                                                }
-                                                Text(
-                                                    text = stringResource(tool.titleRes),
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = cardInk,
-                                                    maxLines = if (largeFont) Int.MAX_VALUE else 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = stringResource(tool.subtitleRes),
-                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 18.sp),
-                                                    color = cardSubInk,
-                                                    maxLines = if (largeFont) Int.MAX_VALUE else 2,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                if (activeExt != null && !tool.acceptsExtension(activeExt) && !uiState.filterCompatibleOnly) {
-                                                    Spacer(modifier = Modifier.weight(1f, fill = false))
-                                                    Surface(
-                                                        shape = CircleShape,
-                                                        color = innerChipBg,
-                                                        border = BorderStroke(
-                                                            1.dp,
-                                                            if (isNeutral) colors.border.copy(alpha = 0.45f) else colors.inkOnAccent.copy(alpha = 0.45f)
-                                                        )
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(R.string.tool_requires_sample_tag),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            fontSize = 11.sp,
-                                                            color = colors.textSecondary,
-                                                            maxLines = if (largeFont) 2 else 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    repeat(columns - rowTools.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
+                }
+            }
+        }
+
+        // Lazy rows: only the cards on screen are built, which keeps scrolling light
+        itemsIndexed(filtered.chunked(columns)) { rowIdx, rowTools ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .meldEnter(if (rowIdx < 5) rowIdx else 0),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                rowTools.forEach { tool ->
+                    TactileCard(
+                        backgroundColor = colors.surface,
+                        cornerRadius = 18.dp,
+                        onClick = { onOpenTask(tool) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .meldSharedToolBounds("tool-${tool.name}")
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = iconForTool(tool),
+                                contentDescription = null,
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text(
+                                text = stringResource(tool.titleRes),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary,
+                                maxLines = if (largeFont) Int.MAX_VALUE else 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = stringResource(tool.subtitleRes),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 18.sp),
+                                color = colors.textSecondary,
+                                minLines = 2,
+                                maxLines = if (largeFont) Int.MAX_VALUE else 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
+                }
+                repeat(columns - rowTools.size) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }

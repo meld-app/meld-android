@@ -142,6 +142,19 @@ fun MeldStudioHomeScreen(
         }
     )
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var userName by remember { androidx.compose.runtime.mutableStateOf(loadUserName(context)) }
+    var editName by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val name = userName.orEmpty()
+    val personalGreeting = if (name.isEmpty()) greeting else "${greeting.removeSuffix(".")}, $name."
+    if (editName || (userName == null && !openingDriver.showOverlay)) {
+        NameDialog(current = name) {
+            saveUserName(context, it)
+            userName = it
+            editName = false
+        }
+    }
+
     val ext = uiState.selectedFile?.extension?.lowercase() ?: "pdf"
     val quickTriple: Triple<MeldToolId, MeldToolId, MeldToolId> = remember(ext, uiState.homeLayout) {
         uiState.homeLayout.resolveQuickTools(ext)
@@ -253,10 +266,10 @@ fun MeldStudioHomeScreen(
             val rpT = if (!openingDriver.showOverlay) 1f else openingDriver.rpAnim.value
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = greeting,
+                    text = personalGreeting,
                     style = MaterialTheme.typography.displayMedium,
                     color = colors.textPrimary,
-                    modifier = Modifier.graphicsLayer {
+                    modifier = Modifier.meldEnter(0).clickable { editName = true }.graphicsLayer {
                         alpha = rhT.coerceIn(0f, 1f)
                         translationY = (1f - rhT) * slide22Px
                     }
